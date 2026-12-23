@@ -1,0 +1,571 @@
+package cn.pomu.observer;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.Log;
+import android.util.Base64;
+import android.view.View;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.chaquo.python.PyObject;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class MainActivity extends Activity {
+    private static final String TAG = "PomuObserver";
+    private static final int REQUEST_OPEN_FILE = 1001;
+    private static final int REQUEST_SAVE_EXPORT = 1002;
+    private static final long MAX_EXPORT_BYTES = 64L * 1024 * 1024;
+    private static final int MAX_ANALYSIS_IMAGE_BYTES = 32 * 1024 * 1024;
+    private static final int MAX_ANALYSIS_BASE64_CHARS = ((MAX_ANALYSIS_IMAGE_BYTES + 2) / 3) * 4 + 1024;
+
+    private WebView webView;
+    private View loadingPanel;
+    private View loadingProgress;
+    private TextView loadingText;
+    private ValueCallback<Uri[]> filePathCallback;
+    private final AtomicBoolean exportInFlight = new AtomicBoolean(false);
+    private volatile String apiBase;
+    private volatile String sessionCookie;
+    private volatile int serverPort = -1;
+    private boolean mainFrameFailed;
+
+    private byte[] pendingExport;
+    private String pendingExportMime = "application/octet-stream";
+    private String pendingExportName = "pomu-observer.csv";
+    private boolean pendingExportIsImage = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        Window window = getWindow();
+        window.setStatusBarColor(Color.parseColor("#14100B"));
+        window.setNavigationBarColor(Color.parseColor("#14100B"));
+        setContentView(R.layout.activity_main);
+
+        webView = findViewById(R.id.web_view);
+        loadingPanel = findViewById(R.id.loading_panel);
+        loadingProgress = findViewById(R.id.loading_progress);
+        loadingText = findViewById(R.id.loading_text);
+
+        configureWebView();
+        startMobileServer();
+    }
+
+    private void configureWebView() {
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setGeolocationEnabled(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        webView.setBackgroundColor(Color.parseColor("#100C08"));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        webView.addJavascriptInterface(new ExportBridge(), "PomuNative");
+
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (uri == null) {
+                    return true;
+                }
+                if (isAllowedAppUri(uri)) {
+                    return false;
+                }
+                String scheme = uri.getScheme();
+                if ("about".equalsIgnoreCase(scheme) && "blank".equals(uri.getSchemeSpecificPart())) {
+                    return false;
+                }
+                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                    openInExternalBrowser(uri);
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (mainFrameFailed || url == null || !isAllowedAppUri(Uri.parse(url))) {
+                    return;
+                }
+                loadingPanel.setVisibility(View.GONE);
+                webView.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    showStartupError("页面没有加载成功，请重新打开应用。");
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame() && response.getStatusCode() >= 400) {
+                    showStartupError("服务返回异常（HTTP " + response.getStatusCode() + "），请重新打开应用。");
+                }
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    startActivityForResult(Intent.createChooser(intent, "选择 CSV / JSON 备份"), REQUEST_OPEN_FILE);
+                    return true;
+                } catch (Exception error) {
+                    filePathCallback = null;
+                    callback.onReceiveValue(null);
+                    toastOnUi("无法打开文件选择器");
+                    return false;
+                }
+            }
+        });
+    }
+
+    private boolean isAllowedAppUri(Uri uri) {
+        return uri != null
+                && "http".equalsIgnoreCase(uri.getScheme())
+                && "127.0.0.1".equals(uri.getHost())
+                && serverPort > 0
+                && uri.getPort() == serverPort
+                && uri.getUserInfo() == null;
+    }
+
+    private void openInExternalBrowser(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            toastOnUi("没有可打开此链接的应用");
+        }
+    }
+
+    private static synchronized void ensurePythonStarted(Activity activity) {
+        if (!Python.isStarted()) {
+            Python.start(new AndroidPlatform(activity.getApplicationContext()));
+        }
+    }
+
+    private void startMobileServer() {
+        new Thread(() -> {
+            try {
+                ensurePythonStarted(MainActivity.this);
+                File dataDir = new File(getFilesDir(), "ledger");
+                if (!dataDir.exists() && !dataDir.mkdirs()) {
+                    throw new IOException("无法创建账簿目录");
+                }
+                PyObject module = Python.getInstance().getModule("silverledger.embedded");
+                PyObject info = module.callAttr("start_mobile_server", dataDir.getAbsolutePath());
+                String base = info.callAttr("get", "base").toString();
+                String url = info.callAttr("get", "url").toString();
+                String cookie = info.callAttr("get", "cookie").toString();
+                Uri baseUri = Uri.parse(base);
+                int port = baseUri.getPort();
+                if (!"http".equals(baseUri.getScheme()) || !"127.0.0.1".equals(baseUri.getHost())
+                        || port <= 0 || !url.startsWith("http://127.0.0.1:" + port + "/m/") || cookie.isEmpty()) {
+                    throw new IOException("本机服务返回了无效地址");
+                }
+                apiBase = base;
+                sessionCookie = cookie;
+                serverPort = port;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && webView != null) {
+                        mainFrameFailed = false;
+                        webView.loadUrl(url);
+                    }
+                });
+            } catch (Throwable error) {
+                Log.e(TAG, "无法启动本机服务", error);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        showStartupError("本机服务启动失败，请重新打开应用。");
+                    }
+                });
+            }
+        }, "pomu-server-start").start();
+    }
+
+    private void showStartupError(String message) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        mainFrameFailed = true;
+        loadingProgress.setVisibility(View.GONE);
+        loadingText.setText(message + "\n\n账簿仍保存在这台手机上，重新打开应用即可重试。");
+        loadingPanel.setVisibility(View.VISIBLE);
+        webView.setVisibility(View.INVISIBLE);
+    }
+
+    private void toastOnUi(String message) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_OPEN_FILE) {
+            ValueCallback<Uri[]> callback = filePathCallback;
+            filePathCallback = null;
+            if (callback == null) {
+                return;
+            }
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    ArrayList<Uri> uris = new ArrayList<>();
+                    for (int i = 0; i < count; i++) {
+                        Uri uri = data.getClipData().getItemAt(i).getUri();
+                        if (uri != null) {
+                            uris.add(uri);
+                        }
+                    }
+                    if (!uris.isEmpty()) {
+                        results = uris.toArray(new Uri[0]);
+                    }
+                } else if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+            }
+            callback.onReceiveValue(results);
+            return;
+        }
+
+        if (requestCode == REQUEST_SAVE_EXPORT) {
+            Uri target = data != null ? data.getData() : null;
+            byte[] bytes = pendingExport;
+            String name = pendingExportName;
+            boolean isAnalysisImage = pendingExportIsImage;
+            boolean saved = false;
+            if (resultCode == RESULT_OK && target != null && bytes != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(target, "w")) {
+                    if (out == null) {
+                        throw new IOException("无法写入所选位置");
+                    }
+                    out.write(bytes);
+                    out.flush();
+                    saved = true;
+                } catch (Exception error) {
+                    Log.e(TAG, "导出文件写入失败", error);
+                }
+            }
+            pendingExport = null;
+            pendingExportIsImage = false;
+            completeExport();
+            if (resultCode == RESULT_OK) {
+                toastOnUi(saved
+                        ? (isAnalysisImage ? "已保存分析表图片" : "已保存「" + name + "」")
+                        : "保存失败，请重试");
+            } else if (resultCode == RESULT_CANCELED) {
+                toastOnUi(isAnalysisImage ? "已取消保存" : "已取消导出");
+            }
+        }
+    }
+
+    private void completeExport() {
+        exportInFlight.set(false);
+    }
+
+    private String filenameFromDisposition(String disposition, String fallback) {
+        if (disposition != null) {
+            Matcher matcher = Pattern.compile("filename\\s*=\\s*\"?([^\";\\r\\n]+)\"?")
+                    .matcher(disposition);
+            if (matcher.find()) {
+                String name = matcher.group(1).trim().replace('\\', '/');
+                int slash = name.lastIndexOf('/');
+                if (slash >= 0) {
+                    name = name.substring(slash + 1);
+                }
+                name = name.replaceAll("[\\p{Cntrl}]", "").trim();
+                if (!name.isEmpty() && !".".equals(name) && !"..".equals(name) && name.length() <= 160) {
+                    return name;
+                }
+            }
+        }
+        return fallback;
+    }
+
+    private static boolean hasPngSignature(byte[] bytes) {
+        if (bytes == null || bytes.length < 8) {
+            return false;
+        }
+        int[] signature = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        for (int i = 0; i < signature.length; i++) {
+            if ((bytes[i] & 0xFF) != signature[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String safeAnalysisFilename(String requested) {
+        String name = requested == null ? "" : requested.trim().replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.replaceAll("[\\p{Cntrl}]", "").trim();
+        if (name.isEmpty() || ".".equals(name) || "..".equals(name)) {
+            name = "pomu-analysis.png";
+        }
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".png")) {
+            name += ".png";
+        }
+        if (name.length() > 120) {
+            name = "pomu-analysis.png";
+        }
+        return name;
+    }
+
+    private final class ExportBridge {
+        @JavascriptInterface
+        public void exportLedger(String accountKey, String format) {
+            if (accountKey == null || accountKey.isEmpty() || accountKey.length() > 512) {
+                return;
+            }
+            if (!"csv".equals(format) && !"json".equals(format)) {
+                return;
+            }
+            final String base = apiBase;
+            final String cookie = sessionCookie;
+            if (base == null || cookie == null) {
+                toastOnUi("本机服务尚未准备好，请稍后再试");
+                return;
+            }
+            if (!exportInFlight.compareAndSet(false, true)) {
+                toastOnUi("正在准备导出，请稍候…");
+                return;
+            }
+
+            new Thread(() -> {
+                HttpURLConnection connection = null;
+                try {
+                    String query = "account=" + URLEncoder.encode(accountKey, StandardCharsets.UTF_8.name())
+                            + "&format=" + URLEncoder.encode(format, StandardCharsets.UTF_8.name());
+                    URL url = new URL(new URL(base), "api/export?" + query);
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setConnectTimeout(8000);
+                    connection.setReadTimeout(30000);
+                    connection.setRequestMethod("GET");
+                    connection.setUseCaches(false);
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setRequestProperty("Cookie", cookie);
+                    connection.setRequestProperty("Accept", "text/csv, application/json");
+                    int status = connection.getResponseCode();
+                    if (status != 200) {
+                        throw new IOException("HTTP " + status);
+                    }
+
+                    String mime = connection.getContentType();
+                    if (mime == null || mime.isEmpty()) {
+                        mime = "csv".equals(format) ? "text/csv" : "application/json";
+                    }
+                    int semicolon = mime.indexOf(';');
+                    if (semicolon >= 0) {
+                        mime = mime.substring(0, semicolon).trim();
+                    }
+                    final String finalMime = mime.isEmpty()
+                            ? ("csv".equals(format) ? "text/csv" : "application/json")
+                            : mime;
+                    final String name = filenameFromDisposition(
+                            connection.getHeaderField("Content-Disposition"),
+                            "pomu-observer-export." + format);
+
+                    long declaredLength = connection.getContentLengthLong();
+                    if (declaredLength > MAX_EXPORT_BYTES) {
+                        throw new IOException("导出文件过大");
+                    }
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream(
+                            declaredLength > 0 ? (int) declaredLength : 8192);
+                    byte[] chunk = new byte[8192];
+                    long total = 0;
+                    try (InputStream input = connection.getInputStream()) {
+                        int read;
+                        while ((read = input.read(chunk)) != -1) {
+                            total += read;
+                            if (total > MAX_EXPORT_BYTES) {
+                                throw new IOException("导出文件过大");
+                            }
+                            buffer.write(chunk, 0, read);
+                        }
+                    }
+                    final byte[] bytes = buffer.toByteArray();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) {
+                            completeExport();
+                            return;
+                        }
+                        pendingExport = bytes;
+                        pendingExportMime = finalMime;
+                        pendingExportName = name;
+                        pendingExportIsImage = false;
+                        try {
+                            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                            intent.addCategory(Intent.CATEGORY_OPENABLE);
+                            intent.setType(finalMime);
+                            intent.putExtra(Intent.EXTRA_TITLE, name);
+                            startActivityForResult(intent, REQUEST_SAVE_EXPORT);
+                        } catch (Exception error) {
+                            Log.e(TAG, "无法打开保存面板", error);
+                            pendingExport = null;
+                            pendingExportIsImage = false;
+                            completeExport();
+                            Toast.makeText(MainActivity.this, "无法打开保存位置，请重试", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } catch (Exception error) {
+                    Log.e(TAG, "导出失败", error);
+                    runOnUiThread(() -> {
+                        completeExport();
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(MainActivity.this, "导出失败，请稍后重试", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                }
+            }, "pomu-export").start();
+        }
+
+        @JavascriptInterface
+        public void saveAnalysisImage(String imageBase64, String requestedName) {
+            if (imageBase64 == null || imageBase64.isEmpty()
+                    || imageBase64.length() > MAX_ANALYSIS_BASE64_CHARS) {
+                toastOnUi("分析表图片生成失败，请重试");
+                return;
+            }
+            if (!exportInFlight.compareAndSet(false, true)) {
+                toastOnUi("正在准备保存，请稍候…");
+                return;
+            }
+            final byte[] bytes;
+            try {
+                bytes = Base64.decode(imageBase64, Base64.DEFAULT);
+            } catch (IllegalArgumentException error) {
+                completeExport();
+                toastOnUi("分析表图片生成失败，请重试");
+                return;
+            }
+            if (bytes.length == 0 || bytes.length > MAX_ANALYSIS_IMAGE_BYTES || !hasPngSignature(bytes)) {
+                completeExport();
+                toastOnUi("分析表图片生成失败，请重试");
+                return;
+            }
+            final String name = safeAnalysisFilename(requestedName);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    completeExport();
+                    return;
+                }
+                pendingExport = bytes;
+                pendingExportMime = "image/png";
+                pendingExportName = name;
+                pendingExportIsImage = true;
+                try {
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("image/png");
+                    intent.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(intent, REQUEST_SAVE_EXPORT);
+                } catch (Exception error) {
+                    Log.e(TAG, "无法打开分析表图片保存面板", error);
+                    pendingExport = null;
+                    pendingExportIsImage = false;
+                    completeExport();
+                    Toast.makeText(MainActivity.this, "无法打开保存位置，请重试", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
+        pendingExport = null;
+        pendingExportIsImage = false;
+        if (webView != null) {
+            webView.stopLoading();
+            webView.setWebChromeClient(null);
+            webView.removeJavascriptInterface("PomuNative");
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+}

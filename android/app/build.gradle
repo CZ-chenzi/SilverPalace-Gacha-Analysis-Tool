@@ -1,0 +1,67 @@
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    namespace = "cn.pomu.observer"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "cn.pomu.observer"
+        minSdk = 24
+        targetSdk = 34
+        // 沿用旧版包名与签名，versionCode 递增以支持覆盖安装并保留本机账簿。
+        versionCode = 4
+        versionName = "1.0"
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            release {
+                storeFile file(keystoreProperties["storeFile"])
+                storePassword keystoreProperties["storePassword"]
+                keyAlias keystoreProperties["keyAlias"]
+                keyPassword keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            shrinkResources = false
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        // 构建机用 CHAGUOPY_BUILD_PYTHON（或 -Pchaquopy.buildPython）指定 Python 3.12。
+        def chaquopyPython = providers.gradleProperty("chaquopy.buildPython")
+                .orElse(providers.environmentVariable("CHAGUOPY_BUILD_PYTHON"))
+                .getOrElse("python")
+        buildPython(chaquopyPython)
+        pyc {
+            src = false
+        }
+    }
+}

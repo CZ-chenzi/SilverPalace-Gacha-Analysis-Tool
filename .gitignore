@@ -1,0 +1,29 @@
+# Ledgers and settings written at runtime
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+
+# Android local build configuration and outputs
+android/local.properties
+android/keystore.properties
+android/.gradle/
+android/build/
+android/app/build/
+
+# Local release builds; publish these as GitHub Release assets instead
+release/
