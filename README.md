@@ -12,8 +12,8 @@
 
 | 平台 | 安装包 | 环境 |
 | --- | --- | --- |
-| Windows 电脑 | **[下载便携版 EXE](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/v1.0/%E7%A0%B4%E5%B9%95%E8%A7%82%E6%B5%8B%E7%AB%99-1.0-windows-x64.exe)** | Windows 10 / 11（64 位），无需安装 Python |
-| Android 手机 | **[下载 APK](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/v1.0/%E7%A0%B4%E5%B9%95%E8%A7%82%E6%B5%8B%E7%AB%99-1.0-android.apk)** | Android 7.0 及以上 · 约 42 MB · arm64-v8a / x86_64 |
+| Windows 电脑 | **[PomuObserver-1.0-windows-x64.exe](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/v1.0/PomuObserver-1.0-windows-x64.exe)** | Windows 10 / 11（64 位），无需安装 Python |
+| Android 手机 | **[PomuObserver-1.0-android.apk](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/v1.0/PomuObserver-1.0-android.apk)** | Android 7.0 及以上 · 约 42 MB · arm64-v8a / x86_64 |
 
 [SHA-256 校验文件](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/v1.0/SHA256SUMS.txt) · [v1.0 发布页](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/tag/v1.0)
 
