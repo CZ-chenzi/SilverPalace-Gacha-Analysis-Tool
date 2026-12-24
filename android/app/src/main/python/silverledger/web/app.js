@@ -17,6 +17,7 @@ const ICON_PATHS = {
   link: '<path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/>',
   file: '<path d="M14 3H6v18h12V7l-4-4Z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   role: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+  heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/>',
   arrowRight: '<path d="M4 12h16m0 0-6-6m6 6-6 6"/>',
   paste: '<path d="M9 4h6v3H9zM7 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M8 12h8M8 16h5"/>',
   news: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/>',
@@ -67,9 +68,18 @@ const state = {
   mobileAccessError: null,
   newsPreview: null,
   analysisOpen: false,
+  captureAvailable: Boolean(window.PomuNative
+    && typeof window.PomuNative.captureState === "function"
+    && typeof window.PomuNative.consumeCapturedText === "function"
+    && typeof window.PomuNative.chooseCaptureApp === "function"
+    && typeof window.PomuNative.stopCapture === "function"),
+  capture: { active: false, starting: false, label: "", pendingId: 0, lastError: "" },
+  captureTimer: null,
 };
 let historyRequestSeq = 0;
 let clipboardInFlight = false;
+let capturePollInFlight = false;
+let captureRenderKey = "";
 let newsLightboxReturnFocus = null;
 const DIRECT_CONSENT_KEY = "silver-ledger-direct-consent-v1";
 
@@ -199,6 +209,15 @@ function aboutView() {
         <section class="card about-panel about-author" aria-labelledby="about-author-title">
           <h2 class="about-panel-title" id="about-author-title">${icon("role")}<span>制作</span></h2>
           <div class="about-author-row"><img class="about-avatar" src="/author-avatar.webp" alt="作者头像" width="56" height="56" loading="lazy" decoding="async"><p class="about-author-line"><span>作者:</span><strong>cz_chenzi</strong></p></div>
+        </section>
+        <section class="card about-panel about-thanks" aria-labelledby="about-thanks-title">
+          <h2 class="about-panel-title" id="about-thanks-title">${icon("heart")}<span>感谢</span></h2>
+          <div class="about-thanks-body">
+            <div class="about-thanks-person">
+              <img class="about-avatar about-thanks-avatar" src="/thanks-avatar.webp" alt="感谢者 狩妊 的头像" width="144" height="140" loading="lazy" decoding="async">
+              <p class="about-author-line"><span>感谢者:</span><strong>狩妊</strong></p>
+            </div>
+          </div>
         </section>
         <section class="card about-panel about-star" aria-label="支持作者">
           ${icon("star", "about-star-icon")}<p>如果这个小工具刚好合用，欢迎在 GitHub 点个 Star</p>
@@ -1186,17 +1205,24 @@ function mobileImportView() {
   const boot = state.boot;
   const account = boot.selected_account;
   const standalone = state.standalone;
+  const captureEnabled = standalone && state.captureAvailable;
+  const captureCard = captureEnabled ? `<section class="card mobile-import-card capture-card" aria-labelledby="capture-title">
+      <div class="card-head"><h2 id="capture-title">自动捕获官方链接</h2><span class="badge-gold">免断网</span></div>
+      <p class="card-desc">选择游戏并开启本机捕获，不用断开 Wi-Fi。开启后请切回游戏<strong>重新进入</strong>「破幕记录」，复制这次新出现的错误页文字，回来后会提取官方链接并导入。开启前剪贴板里的旧错误页不会被读取。如果没有自动捕获，请立刻手动粘贴：链接有效期很短，操作一定要快。</p>
+      <div id="capture-live" aria-live="polite">${captureStatusView()}</div>
+    </section>` : "";
   return `
   <div class="page-head mobile-page-head"><div><span class="section-label">${standalone ? "手机独立版 · 本机账簿" : "手机端 · 局域网导入"}</span><h1>导入数据</h1><p>${standalone ? "选择官方记录链接或备份文件，把破幕抽卡记录导入这台手机上的破幕观测站。" : "选择官方记录链接或备份文件，把破幕抽卡记录导入电脑上的破幕观测站。"}</p></div></div>
   <div class="mobile-import-stack">
+    ${captureCard}
     <section class="card mobile-import-card" aria-labelledby="mobile-link-title">
-      <div class="card-head"><h2 id="mobile-link-title">官方记录链接</h2><span class="badge-gold">推荐</span></div>
-      <p class="card-desc">手机端打开游戏进入破幕记录，断开网络，刷新页面，复制 URL 官方记录链接，然后粘贴到这里。${standalone ? "本机会读取记录页并生成账簿。" : "电脑端会读取记录页并生成账簿。"}</p>
+      <div class="card-head"><h2 id="mobile-link-title">${captureEnabled ? "手动粘贴官方记录" : "官方记录链接"}</h2>${captureEnabled ? '<span class="card-meta">备用</span>' : '<span class="badge-gold">推荐</span>'}</div>
+      <p class="card-desc">${captureEnabled ? "自动捕获未开启或没有自动捕获时，请立刻粘贴本次新获取的官方记录 URL，或重新进入游戏后复制的整段错误页文字；观测站会提取其中的官方链接。链接有效期很短，手动粘贴一定要快。" : `手机端打开游戏进入破幕记录，断开网络，刷新页面，复制 URL 官方记录链接，然后粘贴到这里。${standalone ? "本机会读取记录页并生成账簿。" : "电脑端会读取记录页并生成账簿。"}`}</p>
       <label class="mobile-field-label" for="link-input">破幕记录链接</label>
       <textarea id="link-input" class="control paste-area mobile-link-input" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" placeholder="https://… 粘贴游戏「破幕记录」的完整链接" aria-label="官方破幕记录链接"></textarea>
       <div id="link-error" class="inline-error" role="alert" hidden></div>
       <button type="button" class="btn btn-gold btn-wide btn-mobile-primary" data-action="import-link">${icon("arrowRight")}从链接导入记录</button>
-      <p class="small-note">链接只用于本次读取，不会保存或写入备份。若提示票据失效，请重新打开游戏「破幕记录」获取新链接。</p>
+      <p class="small-note">链接只用于本次读取，不会保存或写入备份。链接有效期很短，若提示凭证失效：请完全退出并重新打开游戏，再进入「破幕记录」取得新链接并立即重试；不要重复使用或刷新之前的错误页。</p>
     </section>
     <div class="mobile-or"><span>或</span></div>
     <section class="card mobile-import-card" aria-labelledby="mobile-file-title">
@@ -1214,8 +1240,97 @@ function mobileImportView() {
       </div>
       <p class="small-note">导出只包含抽卡记录和分析摘要，不含链接、票据、令牌或剪贴板原文。</p>
     </section>` : ""}
-    <p class="mobile-privacy">${icon("shield")}<span>${standalone ? "导入结果只保存在这台手机上。除读取你粘贴的官方记录链接外，不需要电脑或网络服务；卸载应用或清除应用数据会移除账簿，请及时导出备份。" : "导入结果直接保存在电脑上。这是电脑上的破幕观测站通过同一局域网提供的页面，用完后请关闭手机页面；下次需要重新扫码。"}</span></p>
+    <p class="mobile-privacy">${icon("shield")}<span>${standalone ? (captureEnabled ? "导入结果只保存在这台手机上。除读取你提供的官方记录链接外，不需要电脑；自动捕获只作用于所选游戏，不改系统设置。卸载应用或清除应用数据会移除账簿，请及时导出备份。" : "导入结果只保存在这台手机上。除读取你粘贴的官方记录链接外，不需要电脑或网络服务；卸载应用或清除应用数据会移除账簿，请及时导出备份。") : "导入结果直接保存在电脑上。这是电脑上的破幕观测站通过同一局域网提供的页面，用完后请关闭手机页面；下次需要重新扫码。"}</span></p>
   </div>`;
+}
+
+function captureStatusView() {
+  const capture = state.capture || {};
+  const active = Boolean(capture.active);
+  const starting = Boolean(capture.starting);
+  const label = esc(capture.label || "");
+  const status = active
+    ? `<div class="capture-running">${icon("shield")}<div><strong>自动捕获运行中${label ? ` · ${label}` : ""}</strong><span>现在切回游戏，重新进入「破幕记录」；出现无法连接提示后，全选并复制这次新出现的错误页文字，再立刻回到这里。没有自动捕获时，请马上在下方手动粘贴并导入，拖久链接会失效。开启前的旧剪贴板和旧错误页不会使用。离开本应用后捕获仍会继续，可在通知栏或这里停止。</span></div></div>`
+    : starting
+      ? `<div class="capture-starting"><span class="capture-spinner" aria-hidden="true"></span><div><strong>正在开启自动捕获…</strong><span>请留意系统弹出的本机 VPN 授权提示。</span></div></div>`
+      : "";
+  const error = capture.lastError ? `<div class="inline-error capture-error" role="alert">${esc(capture.lastError)}</div>` : "";
+  const urgency = `<div class="capture-urgency" role="note">${icon("warning")}<div><strong>时间很紧：没有自动捕获，就立刻手动粘贴</strong><span>复制完错误页文字后，如果没有自动捕获，请马上回到破幕观测站，将文字粘贴到下方「手动粘贴官方记录」并导入。整个过程一定要快，链接有效期很短，拖久了 URL 会失效，只能彻底退出并重开游戏后重新获取。</span></div></div>`;
+  const action = active
+    ? `<button type="button" class="btn btn-outline btn-wide btn-mobile-primary" data-action="capture-stop">${icon("close")}停止自动捕获</button>`
+    : `<button type="button" class="btn btn-gold btn-wide btn-mobile-primary" data-action="capture-start"${starting ? " disabled" : ""}>${icon("shield")}${starting ? "正在开启…" : "选择游戏并开启自动捕获"}</button>`;
+  return `${status}${error}${urgency}
+    <ol class="capture-steps">
+      <li><b>1</b><span>先关闭之前打开过的错误页；如游戏仍保留旧页面，请彻底退出后重开。再点下方按钮选择游戏，首次使用请允许系统的“本机 VPN”和通知权限。</span></li>
+      <li><b>2</b><span>切回游戏，重新进入「破幕记录」让游戏生成一条新链接；等待无法连接提示，不要刷新开启前的旧错误页。</span></li>
+      <li><b>3</b><span>全选并复制这次新出现的错误页文字，立刻切回破幕观测站：正常情况下会自动清洗并导入；如果没有自动捕获，马上把文字粘贴到下方手动导入，不要等待，链接很快就会失效。</span></li>
+    </ol>
+    ${action}
+    <p class="small-note capture-privacy">${icon("shield")}<span>仅在所选游戏查询破幕记录官方域名时拦截，其他域名和其他应用正常联网。不改系统 hosts 或代理，不读取 HTTPS 内容；捕获到的文字只存在内存中，不写入账簿或备份。</span></p>`;
+}
+
+function captureSignature(capture) {
+  const value = capture || {};
+  return JSON.stringify([Boolean(value.active), Boolean(value.starting), value.label || "", value.lastError || ""]);
+}
+
+function updateCaptureLive() {
+  const host = document.getElementById("capture-live");
+  if (!host) return;
+  const key = captureSignature(state.capture);
+  if (key === captureRenderKey) return;
+  captureRenderKey = key;
+  host.innerHTML = captureStatusView();
+}
+
+async function pollCaptureState() {
+  if (!state.captureAvailable || capturePollInFlight || state.fatal) return;
+  capturePollInFlight = true;
+  try {
+    const raw = window.PomuNative.captureState();
+    const next = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!next || typeof next !== "object") return;
+    state.capture = {
+      active: Boolean(next.active),
+      starting: Boolean(next.starting),
+      label: typeof next.label === "string" ? next.label : "",
+      pendingId: Number(next.pendingId) || 0,
+      lastError: typeof next.lastError === "string" ? next.lastError : "",
+    };
+    updateCaptureLive();
+    if (next.active && Number(next.pendingId) > 0 && !state.busy && state.boot && !document.hidden) {
+      const rawPending = window.PomuNative.consumeCapturedText();
+      const item = typeof rawPending === "string" ? JSON.parse(rawPending) : rawPending;
+      if (item && item.id && typeof item.text === "string" && item.text.trim()) {
+        await importCapturedText(item.text);
+      }
+    }
+  } catch (error) {
+    // 原生桥暂不可用时保留手工粘贴和备份文件入口。
+  } finally {
+    capturePollInFlight = false;
+  }
+}
+
+function startCapturePolling() {
+  if (!state.captureAvailable || state.captureTimer) return;
+  state.captureTimer = window.setInterval(() => {
+    if (!document.hidden) pollCaptureState();
+  }, 650);
+  pollCaptureState();
+}
+
+async function importCapturedText(text) {
+  if (state.busy || state.fatal || !state.boot) return;
+  if (state.view !== "import") {
+    state.view = "import";
+    render();
+  }
+  const input = document.getElementById("link-input");
+  if (!input) return;
+  input.value = text;
+  toast("已收到本次错误页文字", "info", "正在校验并导入新复制的文字…");
+  await submitLink();
 }
 
 /* ---------- 请求与交互 ---------- */
@@ -1521,6 +1636,11 @@ async function importLedgerFile(file) {
 }
 
 async function finishImport(result) {
+  if (state.captureAvailable && (state.capture.active || state.capture.starting)) {
+    try { window.PomuNative.stopCapture(); } catch (error) { /* 导入已完成，停止失败不影响结果 */ }
+    state.capture = { active: false, starting: false, label: "", pendingId: 0, lastError: "" };
+    updateCaptureLive();
+  }
   state.selected = result.account_key;
   state.poolTab = "";
   localStorage.setItem("silver-ledger-account", result.account_key);
@@ -1550,7 +1670,12 @@ async function finishImport(result) {
       `来自五个官方卡池，共 ${int(result.pages)} 页，其中五星 ${int(result.gold_count)} 条。${note}`,
     );
   } else {
-    toast(`已导入 ${int(result.pull_count)} 抽记录`, "success", `其中五星记录 ${int(result.gold_count)} 条，来自 ${int(result.pages)} 页记录。${note}`);
+    const imported = result.imported_pull_count ?? result.pull_count;
+    const importedGold = result.imported_gold_count ?? result.gold_count;
+    const detail = result.imported_pull_count != null
+      ? `本次读取 ${int(result.pages)} 页，其中五星 ${int(importedGold)} 条；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${note}`
+      : `其中五星记录 ${int(result.gold_count)} 条，来自 ${int(result.pages)} 页记录。${note}`;
+    toast(`已导入 ${int(imported)} 抽记录`, "success", detail);
   }
 }
 
@@ -1563,7 +1688,7 @@ async function submitLink() {
   if (!link) {
     linkError(
       state.mobile ? "请先粘贴游戏官方破幕记录的完整链接。" : "请先粘贴官方破幕记录临时链接。",
-      state.mobile ? "在手机浏览器打开游戏「破幕记录」，复制地址栏里的完整地址后再试。" : "也可以改用上方的一键读取，或在游戏里复制记录页后用剪贴板导入。",
+      state.mobile ? "在手机游戏「破幕记录」里打开记录页，复制错误页文字或地址栏的完整 URL 后再试。" : "也可以改用上方的一键读取，或在游戏里复制记录页后用剪贴板导入。",
     );
     return;
   }
@@ -1747,6 +1872,18 @@ document.addEventListener("click", async (event) => {
     if (input) { input.value = ""; input.click(); }
     return;
   }
+  if (action === "capture-start") {
+    try {
+      window.PomuNative.chooseCaptureApp();
+    } catch (error) {
+      toast("无法打开游戏列表", "error", "请重新打开应用后重试。");
+    }
+    return;
+  }
+  if (action === "capture-stop") {
+    try { window.PomuNative.stopCapture(); } catch (error) { /* 下次轮询会同步状态 */ }
+    return;
+  }
   if (action === "import-cache") { await importCache(); return; }
   if (action === "import-link") { await submitLink(); return; }
   if (action === "refresh-mobile-access") { await refreshMobileAccess(); return; }
@@ -1813,4 +1950,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   try { remembered = localStorage.getItem("silver-ledger-account") || ""; } catch (error) { remembered = ""; }
   await load(remembered);
   if (!state.mobile) loadMobileAccess();
+  if (state.captureAvailable) {
+    startCapturePolling();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) pollCaptureState();
+    });
+    window.addEventListener("focus", () => { pollCaptureState(); });
+  }
 });

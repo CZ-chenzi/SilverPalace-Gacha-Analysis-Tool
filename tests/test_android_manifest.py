@@ -1,0 +1,138 @@
+import re
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+MANIFEST = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+
+
+class AndroidVpnManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.root = ET.parse(MANIFEST).getroot()
+        services = self.root.findall("./application/service")
+        self.vpn_service = next(
+            service
+            for service in services
+            if service.attrib.get(ANDROID + "name") == ".CaptureVpnService"
+        )
+
+    def test_vpn_service_is_protected_for_the_system_to_bind(self):
+        # VpnService.Builder.establish() rejects a service without this
+        # signature-level permission, even after VpnService.prepare() succeeds.
+        self.assertEqual(
+            self.vpn_service.attrib.get(ANDROID + "permission"),
+            "android.permission.BIND_VPN_SERVICE",
+        )
+        self.assertEqual(self.vpn_service.attrib.get(ANDROID + "exported"), "false")
+
+    def test_vpn_service_advertises_the_vpn_service_interface(self):
+        actions = [
+            action.attrib.get(ANDROID + "name")
+            for action in self.vpn_service.findall("./intent-filter/action")
+        ]
+        self.assertIn("android.net.VpnService", actions)
+
+    def test_android_version_matches_gradle_and_both_python_copies(self):
+        gradle = (ROOT / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
+        name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
+        code = int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
+        self.assertGreaterEqual(code, 6)
+        for relative in (
+            Path("silverledger") / "__init__.py",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "__init__.py",
+        ):
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            version = re.search(r'__version__\s*=\s*"([^"]+)"', source).group(1)
+            self.assertEqual(version, name)
+
+
+class AndroidCaptureNoticeTests(unittest.TestCase):
+    def test_android_webs_include_manual_paste_urgency_notice(self):
+        for relative in (
+            Path("silverledger") / "web" / "app.js",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.js",
+        ):
+            script = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn("没有自动捕获，就立刻手动粘贴", script)
+            self.assertIn("将文字粘贴到下方「手动粘贴官方记录」并导入", script)
+            self.assertIn("链接有效期很短，拖久了 URL 会失效", script)
+
+    def test_android_and_desktop_web_assets_are_in_sync(self):
+        for name in ("app.js", "app.css", "index.html", "thanks-avatar.webp"):
+            desktop = (ROOT / "silverledger" / "web" / name).read_bytes()
+            android_copy = (
+                ROOT / "android" / "app" / "src" / "main" / "python" / "silverledger" / "web" / name
+            ).read_bytes()
+            self.assertEqual(android_copy, desktop, name)
+
+
+class AboutThanksSectionTests(unittest.TestCase):
+    def test_about_page_credits_supporter_with_avatar_after_production_credits(self):
+        for relative in (
+            Path("silverledger") / "web" / "app.js",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.js",
+        ):
+            script = (ROOT / relative).read_text(encoding="utf-8")
+            author = script.index('<section class="card about-panel about-author"')
+            thanks = script.index('<section class="card about-panel about-thanks"')
+            star = script.index('<section class="card about-panel about-star"')
+            self.assertLess(author, thanks)
+            self.assertLess(thanks, star)
+            panel = script[thanks:star]
+            self.assertIn('id="about-thanks-title"', panel)
+            self.assertIn("${icon(\"heart\")}<span>感谢</span>", panel)
+            self.assertIn('<div class="about-thanks-body">', panel)
+            self.assertIn('class="about-avatar about-thanks-avatar"', panel)
+            self.assertIn('src="/thanks-avatar.webp"', panel)
+            self.assertIn('alt="感谢者 狩妊 的头像"', panel)
+            self.assertIn('width="144" height="140"', panel)
+            self.assertIn('<span>感谢者:</span><strong>狩妊</strong>', panel)
+            self.assertNotIn('<div class="about-thanks-body"></div>', panel)
+
+    def test_thanks_panel_has_supporter_styling_and_tablet_layout(self):
+        for relative in (
+            Path("silverledger") / "web" / "app.css",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.css",
+        ):
+            stylesheet = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn(".about-thanks .about-panel-title { margin-bottom: 16px; }", stylesheet)
+            self.assertIn(".about-thanks-body { flex: 1; display: flex; align-items: center; min-height: 46px; }", stylesheet)
+            self.assertIn(".about-author-row, .about-thanks-person { display: flex; align-items: center; gap: 13px; }", stylesheet)
+            self.assertIn(".about-thanks-person { gap: 16px; }", stylesheet)
+            self.assertIn(".about-thanks-avatar { width: 144px; height: 140px; border-radius: 24px; background: #1a1310; }", stylesheet)
+            self.assertIn('grid-template-areas: "author star" "thanks star";', stylesheet)
+            self.assertIn('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto;', stylesheet)
+            self.assertIn('@media (max-width: 680px)', stylesheet)
+
+    def test_thanks_avatar_is_registered_for_desktop_and_mobile_routes(self):
+        for relative in (
+            Path("silverledger") / "server.py",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "server.py",
+        ):
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn('"/thanks-avatar.webp": ("thanks-avatar.webp", "image/webp")', source)
+            static_block = source.split("mobile_static = {", 1)[1].split("}", 1)[0]
+            self.assertIn('"/thanks-avatar.webp"', static_block)
+
+
+class ThanksAvatarAssetTests(unittest.TestCase):
+    def test_avatar_keeps_the_full_supporter_frame_in_both_builds(self):
+        for relative in (
+            Path("silverledger") / "web" / "thanks-avatar.webp",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "thanks-avatar.webp",
+        ):
+            data = (ROOT / relative).read_bytes()
+            with self.subTest(relative=relative):
+                self.assertEqual(data[:4], b"RIFF")
+                self.assertEqual(data[8:16], b"WEBPVP8 ")
+                self.assertEqual(data[23:26], b"\x9d\x01\x2a")
+                width = int.from_bytes(data[26:28], "little") & 0x3FFF
+                height = int.from_bytes(data[28:30], "little") & 0x3FFF
+                self.assertEqual((width, height), (384, 372))
+                self.assertGreaterEqual(width, 320)
+
+
+if __name__ == "__main__":
+    unittest.main()

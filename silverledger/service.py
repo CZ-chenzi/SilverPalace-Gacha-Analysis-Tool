@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -21,12 +22,39 @@ from .cache import (
 from .clipboard import ClipboardCollector, ClipboardError, parse_clipboard_html, read_clipboard_html
 from .db import Database, now_local
 from .direct import capture_direct, direct_status as read_direct_status
-from .gacha import GachaClient, GachaError, validate_official_link
+from .gacha import GachaClient, GachaError, normalize_official_link_input, official_link_timestamp
 from .transfer import import_fingerprint, parse_import_file
 
 
 class SettingsError(ValueError):
     """玩家输入了无效设置。"""
+
+
+def _merge_pool_rows(
+    previous_rows: list[dict[str, Any]], incoming_rows: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """只替换本次导入的破幕类型，其它已保存的类型原样保留。"""
+    incoming_types = {row["pool_type"] for row in incoming_rows}
+    preserved_rows = [
+        {
+            "item_name": row["item_name"],
+            "item_type": row["item_type"],
+            "pool_type": row["pool_type"],
+            "occurred_at": row["occurred_at"],
+            "level": row["level"],
+        }
+        for row in previous_rows
+        if row["pool_type"] not in incoming_types
+    ]
+    merged_rows = sorted(
+        [*preserved_rows, *incoming_rows],
+        key=lambda row: row["occurred_at"],
+    )
+    return (
+        merged_rows,
+        sorted(incoming_types),
+        sorted({row["pool_type"] for row in preserved_rows}),
+    )
 
 
 class LedgerService:
@@ -117,26 +145,49 @@ class LedgerService:
     def _official_label(self, account_key: str) -> str:
         return f"官方档案 {account_key[:6].upper()}"
 
-    def _official_import(self, snapshot: Any, source: str) -> dict[str, Any]:
-        # 官方页按旧→新保存，DB 按给定顺序建立序号；重新导入是完整替换，不拼接半份数据。
+    def _official_import(
+        self, snapshot: Any, source: str, *, preserve_other_pools: bool = False
+    ) -> dict[str, Any]:
+        # 官方页按旧→新保存，DB 按给定顺序建立序号。直连一次读取所有池，
+        # 整份替换；链接和缓存每次通常只读取一个池，只替换本次读取到的池，
+        # 其它已保存的池原样保留。调用前客户端已经取完整快照，不会拼接半份数据。
+        rows = snapshot.rows
+        imported_pools = sorted({row["pool_type"] for row in rows})
+        preserved_pools: list[str] = []
+        if preserve_other_pools:
+            rows, imported_pools, preserved_pools = _merge_pool_rows(
+                self.db.get_rows(snapshot.account_key), rows
+            )
         self.db.replace_account(
             account_key=snapshot.account_key,
             label=self._official_label(snapshot.account_key),
             kind="official",
             source=source,
-            rows=snapshot.rows,
+            rows=rows,
         )
         account = self.db.get_account(snapshot.account_key) or {}
-        return {
+        result = {
             "ok": True,
             "account_key": snapshot.account_key,
             "label": account.get("label", ""),
-            "pull_count": len(snapshot.rows),
+            "pull_count": account.get("pull_count", len(rows)),
             "gold_count": account.get("gold_count", 0),
             "pages": snapshot.pages,
             "source": source,
             "synced_at": account.get("updated_at", now_local()),
         }
+        if preserve_other_pools:
+            result.update({
+                "imported_pull_count": len(snapshot.rows),
+                "imported_gold_count": sum(1 for row in snapshot.rows if int(row["level"]) >= 3),
+                "imported_pools": imported_pools,
+                "preserved_pools": preserved_pools,
+                "note": (
+                    f"已保存的 {'、'.join(preserved_pools)} 保持不动。"
+                    if preserved_pools else ""
+                ),
+            })
+        return result
 
     def import_from_cache(self) -> dict[str, Any]:
         with self.lock:
@@ -150,16 +201,30 @@ class LedgerService:
             if not candidates:
                 raise CacheNotFound("找到了游戏缓存，但里面还没有破幕记录痕迹。请先在游戏内打开「破幕记录」，等列表加载完成后再回来导入。")
             snapshot, _source = sync_from_candidates(candidates, self.client_factory)
-            return self._official_import(snapshot, "cache")
+            return self._official_import(snapshot, "cache", preserve_other_pools=True)
 
     def import_from_link(self, link: Any) -> dict[str, Any]:
         if not isinstance(link, str):
             raise GachaError("unsupported_link", "请粘贴一条完整的官方破幕记录链接。")
-        # 在进入网络客户端之前先过白名单，任何客户端实现都不能把别的 URL 当作记录链接抓取。
-        link = validate_official_link(link)
+        # 安卓自动捕获拿到的是错误页整段文字：先取出并修复官方链接，再在进入网络客户端之前过白名单。
+        link = normalize_official_link_input(link)
         with self.lock:
-            snapshot = self.client_factory().import_from_link(link)
-            return self._official_import(snapshot, "link")
+            try:
+                snapshot = self.client_factory().import_from_link(link)
+            except GachaError as error:
+                # 仅补一条不含链接、签名或票据的时限线索，帮助区分旧错误页与提取错误。
+                # 不根据未经官方承诺的 TTL 拦截：过期与否始终由官方响应决定。
+                generated_at = official_link_timestamp(link)
+                if generated_at is not None and error.code in {
+                    "ticket_expired", "link_expired", "link_invalid",
+                }:
+                    age = max(0, int(time.time()) - generated_at)
+                    note = f"补充线索：链接中的 timestamp 显示它生成于约 {age} 秒前。"
+                    if age >= 90:
+                        note += "短时记录凭证通常早已失效，不能通过刷新旧错误页来续期。"
+                    error.hint = (note + " " + error.hint).strip()
+                raise
+            return self._official_import(snapshot, "link", preserve_other_pools=True)
 
     def import_direct(self) -> dict[str, Any]:
         """一键读取本机 Windows 官方缓存；五池完整快照成功后才一次性替换账簿。"""

@@ -49,11 +49,14 @@ class GachaError(Exception):
         return {"code": self.code, "message": self.message, "hint": self.hint}
 
 
-REFRESH_HINT = "请回到游戏，重新打开一次「破幕记录」，等列表加载完成后，再回来点击导入。"
+REFRESH_HINT = (
+    "请完全退出并重新打开游戏，再进入「破幕记录」取得新生成的链接并立即重试。"
+    "不要重复使用或刷新之前已经打开过的记录页。"
+)
 
 _RESULT_ERRORS = {
     "invalid_ticket": GachaError(
-        "ticket_expired", "这张记录页凭证已失效，未写入任何数据。", REFRESH_HINT
+        "ticket_expired", "这张记录页凭证已失效或已被使用，未写入任何数据。", REFRESH_HINT
     ),
     "gacha_login_expired": GachaError(
         "ticket_expired", "游戏登录状态已过期，未写入任何数据。", REFRESH_HINT
@@ -155,6 +158,173 @@ def validate_official_link(raw_link: str, host: str = OFFICIAL_HOST, scheme: str
             "请在游戏内重新打开「破幕记录」后再试。",
         )
     return link
+
+
+_MAX_LINK_INPUT_CHARS = 32000
+_LINK_WHITESPACE = re.compile(r"\s+")
+_LINK_INVISIBLE = re.compile(r"[\u200b-\u200d\u2060\ufeff\u00ad]")
+_LINK_URL_CHARS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    "-._~:/?#[]@!$&'()*+,;=%"
+)
+_LINK_VALUE_PATTERNS = {
+    "inapp": re.compile(r"[A-Za-z0-9_-]{1,12}"),
+    "lang": re.compile(r"[A-Za-z0-9_-]{1,24}"),
+    "packtype": re.compile(r"[A-Za-z0-9_-]{1,24}"),
+    "pool_id": re.compile(r"[A-Za-z0-9_-]{1,24}"),
+    "region": re.compile(r"[a-z]{2,8}"),
+    "role_id": re.compile(r"[0-9]{1,64}"),
+    "ticket": re.compile(r"[0-9A-Fa-f]{16,128}"),
+    "timeoffset": re.compile(r"-?[0-9]{1,6}"),
+    "timestamp": re.compile(r"[0-9]{9,13}"),
+    "udid": re.compile(r"[0-9A-Fa-f-]{16,64}"),
+    "user_id": re.compile(r"[A-Za-z0-9_.~-]{1,96}"),
+    "world_id": re.compile(r"[0-9]{1,20}"),
+    "sign": re.compile(r"[0-9A-Fa-f]{32}"),
+}
+_LINK_UNKNOWN_KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
+_LINK_UNKNOWN_VALUE = re.compile(r"[A-Za-z0-9_.~%+\-]{0,256}")
+_LINK_TRAILING_PUNCTUATION = ".,;:!?)]}"
+_LINK_REGIONS = {"cn", "na", "us", "eu", "jp", "kr", "tw", "asia", "sea"}
+
+
+def _validated_copied_candidate(
+    candidate: str,
+    host: str,
+    scheme: str,
+    *,
+    require_sign: bool,
+) -> str:
+    """校验提取出来的完整候选；宽松模式只用于“整段输入本身就是一条链接”。"""
+    link = validate_official_link(candidate, host, scheme)
+    if link != candidate or "#" in link or any(ord(ch) < 33 or ord(ch) > 126 for ch in link):
+        raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+    pairs = link.split("?", 1)[1].split("&") if "?" in link else []
+    seen: set[str] = set()
+    for pair in pairs:
+        if "=" not in pair:
+            raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+        key, value = pair.split("=", 1)
+        if key in seen:
+            raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+        seen.add(key)
+        if key == "sign":
+            if require_sign and not _LINK_VALUE_PATTERNS[key].fullmatch(value):
+                raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+            if not require_sign and not re.fullmatch(r"[0-9A-Za-z]{1,128}", value):
+                raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+            continue
+        pattern = _LINK_VALUE_PATTERNS.get(key, _LINK_UNKNOWN_VALUE)
+        if not _LINK_UNKNOWN_KEY.fullmatch(key) or not pattern.fullmatch(value):
+            raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+        if key == "region" and value not in _LINK_REGIONS:
+            raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+    if require_sign and "sign" not in seen:
+        raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+    return link
+
+
+def official_link_timestamp(link: str) -> int | None:
+    """读取官方临时链接的 Unix 秒时间戳，仅用于给用户无敏感信息的时限提示。"""
+    if not isinstance(link, str) or not link:
+        return None
+    try:
+        parts = urlsplit(link)
+        if parts.scheme.lower() != OFFICIAL_SCHEME or (parts.hostname or "").lower() != OFFICIAL_HOST:
+            return None
+        values = parse_qs(parts.query).get("timestamp", [])
+        if len(values) != 1 or not values[0].isascii() or not values[0].isdigit():
+            return None
+        value = int(values[0])
+        if len(values[0]) >= 13 or value > 10_000_000_000:
+            value //= 1000
+        if 1_600_000_000 <= value <= 4_102_444_800:
+            return value
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def normalize_official_link_input(
+    raw_text: str, host: str = OFFICIAL_HOST, scheme: str = OFFICIAL_SCHEME
+) -> str:
+    """从手工粘贴的官方链接或游戏错误页文字中取出、修复官方跳转链接。
+
+    只做有明确边界的文本修复：还原 ``&amp;``、错误页把 ``&region=`` 和
+    ``&timestamp=`` 当成 HTML 实体显示的 ``®ion=`` / ``×tamp=``，以及网页
+    排版插入的空白与换行。之后仍走 ``validate_official_link`` 的官方 HTTPS
+    主机、路径和账号参数白名单；不会请求文字里的其他地址。
+
+    校验失败时抛出的异常不包含原文或链接，避免临时票据进入界面或日志。
+    """
+    if not isinstance(raw_text, str):
+        raise GachaError("unsupported_link", "没有收到有效的记录链接。")
+    if not raw_text.strip() or len(raw_text) > _MAX_LINK_INPUT_CHARS:
+        raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+    repaired = _LINK_INVISIBLE.sub("", raw_text).replace("&amp;", "&")
+    repaired = repaired.replace("\u00ae" + "ion=", "&region=")
+    repaired = repaired.replace("\u00d7" + "tamp=", "&timestamp=")
+    prefix = re.escape(f"{scheme}://{host}{REDIRECT_PATH}?")
+    prefix_pattern = re.compile(prefix, re.IGNORECASE)
+    found_error: GachaError | None = None
+
+    # 不再把“整段去空白后的文字”直接当作 URL：错误页常常先显示 URL，再显示
+    # 中文或 ERR_* 说明；它们若黏在最后一个参数上，仍可能通过宽松的官方主机
+    # 校验，最后被官方按错误签名/参数拒绝。这里只在合法 URL 边界内取候选。
+    # 空白可能是复制时在 URL 中间插入的软换行，也可能是 URL 后的说明分隔。
+    # 同一段连续 URL 文本会保留每个空白边界，优先接受能完整通过字段校验的
+    # 最长候选；若加入说明文字后不合格，则回退到最后一个合格的短候选。
+    for start in prefix_pattern.finditer(repaired):
+        lengths: list[int] = []
+        index = start.start()
+        combined = ""
+        continuations = 0
+        while index < len(repaired):
+            token_start = index
+            while index < len(repaired) and repaired[index] in _LINK_URL_CHARS:
+                index += 1
+            if index == token_start:
+                break
+            combined += repaired[token_start:index]
+            lengths.append(len(combined))
+            if index >= len(repaired) or not repaired[index].isspace():
+                break
+            lookahead = index
+            while lookahead < len(repaired) and repaired[lookahead].isspace():
+                lookahead += 1
+            if lookahead >= len(repaired) or repaired[lookahead] not in _LINK_URL_CHARS:
+                break
+            continuations += 1
+            if continuations > 32 or len(combined) > 12000:
+                break
+            index = lookahead
+        if not lengths:
+            continue
+        for length in reversed(lengths):
+            candidate = combined[:length].rstrip(_LINK_TRAILING_PUNCTUATION)
+            if len(candidate) < 20:
+                continue
+            try:
+                return _validated_copied_candidate(candidate, host, scheme, require_sign=True)
+            except GachaError as error:
+                found_error = error
+
+    # 兼容旧测试里只含账号/短签名（或时间戳）的干净链接。真实记录链接还有
+    # ticket、timeoffset 等参数，绝不能在严格提取失败后改用放宽规则，
+    # 否则“有效链接 + 紧贴的ASCII错误文字”会被误当成签名被污染的新链接。
+    plain = repaired.strip()
+    if plain and not any(ch.isspace() or ord(ch) < 33 or ord(ch) > 126 for ch in plain):
+        try:
+            plain_keys = set(parse_qs(urlsplit(plain).query, keep_blank_values=True))
+            if plain_keys <= {"role_id", "world_id", "sign", "timestamp"}:
+                return _validated_copied_candidate(plain, host, scheme, require_sign=False)
+        except (GachaError, ValueError) as error:
+            if not isinstance(error, GachaError):
+                error = GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
+            found_error = found_error or error
+    if found_error is not None:
+        raise found_error
+    raise GachaError("unsupported_link", "这不是一条有效的破幕记录链接。")
 
 
 def _unescape_js_string(value: str) -> str:
@@ -279,27 +449,21 @@ def validate_list_response(payload: Any) -> dict[str, Any]:
     return data
 
 
-def parse_list_payload(payload: Any, page: int, max_pages: int = MAX_PAGES) -> tuple[list[dict[str, Any]], int, str | None]:
-    """校验 get_list 的 JSON。返回 (规范化记录, 总页数, 下一页 cursor 或 None)。"""
+def parse_list_payload(payload: Any) -> tuple[list[dict[str, Any]], str | None]:
+    """校验 get_list 的 JSON。返回 (规范化记录, 下一页 cursor 或 None)。
+
+    官方接口的 total_page 并不稳定：后续页可能报告为 1，但 next_cursor 仍然指向
+    真正的下一页。因此这里不把 total_page 当作分页或“记录已更新”的依据；只校验
+    公共响应结构，并以 next_cursor 是否为空决定是否继续读取。
+    """
     data = validate_list_response(payload)
-    log_data = data["log_data"]
-    try:
-        total_pages = int(data.get("total_page", 1))
-    except (TypeError, ValueError):
-        raise GachaError("bad_response", "官方记录接口返回了无效的页数。") from None
-    if total_pages < 1 or total_pages > max_pages:
-        raise GachaError("bad_response", "官方记录的页数超出预期范围，已停止导入。")
-    rows = [_normalise_row(item) for item in log_data]
-    next_cursor: str | None = None
-    if page < total_pages:
-        value = data.get("next_cursor")
-        if value is None or value == "":
-            raise GachaError(
-                "bad_response", "官方记录的分页游标缺失，为避免只导入一部分数据已停止。",
-                "本次未写入任何内容，请稍后重试。",
-            )
-        next_cursor = str(value)
-    return rows, total_pages, next_cursor
+    rows = [_normalise_row(item) for item in data["log_data"]]
+    value = data.get("next_cursor")
+    if value is None or value == "":
+        return rows, None
+    if isinstance(value, str):
+        return rows, value
+    return rows, json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 class _SafeRedirect(HTTPRedirectHandler):
@@ -405,8 +569,8 @@ class GachaClient:
         page = 1
         cursor = ""
         all_rows: list[dict[str, Any]] = []
-        total_pages: int | None = None
-        while page <= self.max_pages:
+        seen_cursors: set[str] = set()
+        while True:
             query = urlencode({"page": str(page), "cursor": cursor, "t": str(self.clock_ms())})
             body, _ = self._request(
                 f"{list_url}?{query}",
@@ -420,27 +584,23 @@ class GachaClient:
                 payload = json.loads(body.decode("utf-8-sig"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 raise GachaError("bad_response", "官方记录接口返回了非 JSON 内容，本次未写入任何数据。") from None
-            rows, reported_pages, next_cursor = parse_list_payload(payload, page, self.max_pages)
-            if total_pages is None:
-                total_pages = reported_pages
-            elif reported_pages != total_pages:
-                # 导入期间分页总数发生变化：重试即可获得完整的新快照，不在此处拼接半份数据。
-                raise GachaError(
-                    "snapshot_changed", "导入期间官方记录发生了更新，本次未写入任何数据。",
-                    "请稍后重新导入，获取完整的新快照。",
-                )
+            rows, next_cursor = parse_list_payload(payload)
             all_rows.extend(rows)
-            if page >= total_pages:
-                break
             if not next_cursor:
+                break
+            if next_cursor in seen_cursors:
                 raise GachaError(
-                    "bad_response", "官方记录的分页游标缺失，本次未写入任何数据。",
+                    "bad_response", "官方记录的分页游标重复，本次未写入任何数据。", "请稍后重试。"
+                )
+            if page >= self.max_pages:
+                raise GachaError(
+                    "bad_response",
+                    f"官方记录超过单次读取的 {self.max_pages} 页上限，本次未写入任何数据。",
                     "请稍后重试。",
                 )
+            seen_cursors.add(next_cursor)
             cursor = next_cursor
             page += 1
-        if total_pages is None or page < total_pages:
-            raise GachaError("bad_response", "未能读取完整的破幕记录，本次未写入任何数据。")
         # 官方页面第 1 页是最新记录；内部统一为从旧到新的时间顺序。
         if all_rows:
             if all_rows[0]["occurred_at"] >= all_rows[-1]["occurred_at"]:

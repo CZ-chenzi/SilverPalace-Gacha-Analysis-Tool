@@ -1,12 +1,23 @@
 package cn.pomu.observer;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.Base64;
 import android.view.View;
@@ -38,7 +49,10 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -47,6 +61,8 @@ public final class MainActivity extends Activity {
     private static final String TAG = "PomuObserver";
     private static final int REQUEST_OPEN_FILE = 1001;
     private static final int REQUEST_SAVE_EXPORT = 1002;
+    private static final int REQUEST_VPN_CONSENT = 1003;
+    private static final int REQUEST_CAPTURE_NOTIFICATIONS = 1004;
     private static final long MAX_EXPORT_BYTES = 64L * 1024 * 1024;
     private static final int MAX_ANALYSIS_IMAGE_BYTES = 32 * 1024 * 1024;
     private static final int MAX_ANALYSIS_BASE64_CHARS = ((MAX_ANALYSIS_IMAGE_BYTES + 2) / 3) * 4 + 1024;
@@ -66,6 +82,9 @@ public final class MainActivity extends Activity {
     private String pendingExportMime = "application/octet-stream";
     private String pendingExportName = "pomu-observer.csv";
     private boolean pendingExportIsImage = false;
+    private String pendingCapturePackage;
+    private String pendingCaptureLabel;
+    private final Handler clipboardHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,6 +101,62 @@ public final class MainActivity extends Activity {
 
         configureWebView();
         startMobileServer();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (CaptureState.isActive()) {
+            scheduleClipboardCheck();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && CaptureState.isActive()) {
+            scheduleClipboardCheck();
+        }
+    }
+
+    private void scheduleClipboardCheck() {
+        clipboardHandler.removeCallbacksAndMessages(null);
+        clipboardHandler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed() && CaptureState.isActive()) {
+                offerCapturedClipboard();
+            }
+        }, 350);
+    }
+
+    private String readClipboardText() {
+        try {
+            ClipboardManager clipboard =
+                    (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                return null;
+            }
+            CharSequence chars = clip.getItemAt(0).coerceToText(this);
+            return chars == null ? "" : chars.toString();
+        } catch (Exception error) {
+            // Android 10+ 可能在个别厂商系统上限制后台读取剪贴板；此时仍可手动粘贴。
+            Log.w(TAG, "未能读取自动捕获所需的剪贴板文字");
+            return null;
+        }
+    }
+
+    private void offerCapturedClipboard() {
+        String text = readClipboardText();
+        if (text != null) {
+            if (text.isEmpty() || text.length() > 32000
+                    || !text.contains("pd-release-cn-gacha.happyelement.com.cn")) {
+                return;
+            }
+            CaptureState.offerPending(text);
+        }
     }
 
     private void configureWebView() {
@@ -261,9 +336,141 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void showCaptureAppChooser() {
+        if (CaptureState.isActive() || CaptureState.isStarting()) {
+            toastOnUi("请先停止当前自动捕获");
+            return;
+        }
+        try {
+            PackageManager manager = getPackageManager();
+            Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> activities = manager.queryIntentActivities(launcher, 0);
+            Map<String, String> apps = new LinkedHashMap<>();
+            for (ResolveInfo info : activities) {
+                if (info.activityInfo == null || info.activityInfo.applicationInfo == null) {
+                    continue;
+                }
+                String packageName = info.activityInfo.applicationInfo.packageName;
+                if (!getPackageName().equals(packageName) && !apps.containsKey(packageName)) {
+                    CharSequence label = info.activityInfo.applicationInfo.loadLabel(manager);
+                    apps.put(packageName, label == null ? packageName : label.toString());
+                }
+            }
+            if (apps.isEmpty()) {
+                toastOnUi("没有找到可捕获的应用，请先安装并打开游戏");
+                return;
+            }
+            List<String> packages = new ArrayList<>(apps.keySet());
+            packages.sort((left, right) -> apps.get(left).compareToIgnoreCase(apps.get(right)));
+            String[] labels = new String[packages.size()];
+            for (int i = 0; i < packages.size(); i++) {
+                labels[i] = apps.get(packages.get(i));
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("选择要捕获的游戏")
+                    .setItems(labels, (dialog, which) -> {
+                        String packageName = packages.get(which);
+                        beginCapture(packageName, labels[which]);
+                    })
+                    .setNegativeButton("取消", null)
+                    .show();
+        } catch (Exception error) {
+            Log.e(TAG, "无法列出可捕获的应用", error);
+            toastOnUi("无法读取应用列表，请重试");
+        }
+    }
+
+    private void beginCapture(String packageName, String label) {
+        if (packageName == null || packageName.isEmpty() || packageName.length() > 255) {
+            CaptureState.fail("没有选择要捕获的游戏。");
+            return;
+        }
+        pendingCapturePackage = packageName;
+        pendingCaptureLabel = label == null || label.trim().isEmpty() ? packageName : label;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_CAPTURE_NOTIFICATIONS);
+            return;
+        }
+        continueCaptureAfterPermission();
+    }
+
+    private void continueCaptureAfterPermission() {
+        String packageName = pendingCapturePackage;
+        String label = pendingCaptureLabel;
+        if (packageName == null) {
+            return;
+        }
+        try {
+            Intent consent = VpnService.prepare(this);
+            if (consent != null) {
+                startActivityForResult(consent, REQUEST_VPN_CONSENT);
+                return;
+            }
+        } catch (Exception error) {
+            pendingCapturePackage = null;
+            pendingCaptureLabel = null;
+            CaptureState.fail("无法请求本机 VPN 权限，请重试。");
+            return;
+        }
+        startCaptureService(packageName, label);
+    }
+
+    private void startCaptureService(String packageName, String label) {
+        pendingCapturePackage = null;
+        pendingCaptureLabel = null;
+        try {
+            // 此刻还在本工具里的文字不是本次捕获所得；把现有内容作为基线，只接收之后变化的新文字。
+            String clipboardBaseline = readClipboardText();
+            CaptureState.beginStarting(packageName, label, clipboardBaseline);
+            Intent intent = new Intent(this, CaptureVpnService.class)
+                    .setAction(CaptureVpnService.ACTION_START)
+                    .putExtra(CaptureVpnService.EXTRA_PACKAGE, packageName)
+                    .putExtra(CaptureVpnService.EXTRA_LABEL, label);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+        } catch (Exception error) {
+            Log.e(TAG, "无法启动自动捕获服务", error);
+            CaptureState.fail("无法启动自动捕获，请重试。");
+        }
+    }
+
+    private void stopCaptureService() {
+        pendingCapturePackage = null;
+        pendingCaptureLabel = null;
+        CaptureState.markStopped();
+        stopService(new Intent(this, CaptureVpnService.class));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CAPTURE_NOTIFICATIONS) {
+            // 即使不授予通知权限，前台服务仍可使用；权限只影响状态通知的显示。
+            continueCaptureAfterPermission();
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VPN_CONSENT) {
+            String packageName = pendingCapturePackage;
+            String label = pendingCaptureLabel;
+            if (resultCode == RESULT_OK && packageName != null) {
+                startCaptureService(packageName, label);
+            } else {
+                pendingCapturePackage = null;
+                pendingCaptureLabel = null;
+                CaptureState.fail("已取消 VPN 授权，自动捕获未开启。");
+            }
+            return;
+        }
         if (requestCode == REQUEST_OPEN_FILE) {
             ValueCallback<Uri[]> callback = filePathCallback;
             filePathCallback = null;
@@ -539,6 +746,36 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void chooseCaptureApp() {
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    showCaptureAppChooser();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String captureState() {
+            return CaptureState.snapshotJson();
+        }
+
+        @JavascriptInterface
+        public String consumeCapturedText() {
+            return CaptureState.consumeJson();
+        }
+
+        @JavascriptInterface
+        public void stopCapture() {
+            // 先把内存状态置为停止，避免网页刚完成导入时读到上一帧的 active。
+            CaptureState.markStopped();
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    stopCaptureService();
+                }
+            });
+        }
     }
 
     @Override
@@ -553,6 +790,10 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        clipboardHandler.removeCallbacksAndMessages(null);
+        if (isFinishing()) {
+            stopCaptureService();
+        }
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;

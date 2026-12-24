@@ -36,6 +36,7 @@ STATIC_FILES = {
     "/qrcode.js": ("qrcode.js", "text/javascript; charset=utf-8"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
     "/author-avatar.webp": ("author-avatar.webp", "image/webp"),
+    "/thanks-avatar.webp": ("thanks-avatar.webp", "image/webp"),
 }
 NEWS_FILES = {
     "/assets/news/version-1.webp": ("version-1.webp", "image/webp"),
@@ -396,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 mobile_static = {
                     "/m", "/m/", "/m/index.html", "/app.css", "/app.js", "/qrcode.js", "/favicon.svg", "/author-avatar.webp",
+                    "/thanks-avatar.webp",
                 }
                 if path.startswith("/api/"):
                     if path not in MOBILE_GET:

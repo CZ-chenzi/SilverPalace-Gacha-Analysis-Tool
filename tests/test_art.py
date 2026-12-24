@@ -4,6 +4,8 @@ from pathlib import Path
 
 from silverledger.art import art_manifest, resolve_art_request
 
+ROOT = Path(__file__).resolve().parents[1]
+
 
 class ArtTests(unittest.TestCase):
     def setUp(self):
@@ -44,6 +46,27 @@ class ArtTests(unittest.TestCase):
 
     def test_missing_manifest_directory_is_empty(self):
         self.assertEqual(art_manifest(self.web / "missing"), {})
+
+
+class BundledFiveStarArtTests(unittest.TestCase):
+    FIVE_STAR_NAMES = ("爱与死之谜", "隐密齿轮之谜", "白雪公主之谜", "小红帽之谜", "小飞侠之谜")
+
+    def test_new_five_star_art_is_resolvable_and_identical_in_both_builds(self):
+        desktop_art = ROOT / "silverledger" / "web" / "assets" / "art"
+        android_art = ROOT / "android" / "app" / "src" / "main" / "python" / "silverledger" / "web" / "assets" / "art"
+        desktop_manifest = art_manifest(desktop_art)
+        android_manifest = art_manifest(android_art)
+        for name in self.FIVE_STAR_NAMES:
+            with self.subTest(name=name):
+                self.assertIn(name, desktop_manifest)
+                self.assertEqual(desktop_manifest[name], android_manifest.get(name))
+                path, kind = resolve_art_request(desktop_manifest[name], desktop_art.parents[1])
+                self.assertEqual(path, (desktop_art / f"{name}.webp").resolve())
+                self.assertEqual(kind, "image/webp")
+                self.assertEqual(
+                    (desktop_art / f"{name}.webp").read_bytes(),
+                    (android_art / f"{name}.webp").read_bytes(),
+                )
 
 
 if __name__ == "__main__":
