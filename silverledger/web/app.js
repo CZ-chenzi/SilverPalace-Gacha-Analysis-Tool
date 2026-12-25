@@ -50,11 +50,22 @@ const NEWS_ITEMS = [
   },
 ];
 
+/* 五星图鉴。资源文件名没有物品类型，按游戏内名称分为五星角色与五星武器（动机）。 */
+const FIVE_STAR_COLLECTION = {
+  characters: ["库拉蒂", "摩戈", "汀思黎", "灰姑娘", "红蔷薇", "雷可司", "馨西亚二世"],
+  weapons: [
+    "午间梦之谜", "小红帽之谜", "小美人鱼之谜", "小飞侠之谜", "灰姑娘之谜",
+    "爱与死之谜", "白雪公主之谜", "睡美人之谜", "石中流火之谜", "秩序与罚之谜",
+    "血洗礼之谜", "镜中你我之谜", "隐密齿轮之谜", "骑士精神之谜",
+  ],
+};
+
 const state = {
   boot: null,
   selected: "",
   view: "overview",
   poolTab: "",
+  catalogTab: "characters",
   fatal: null,
   busy: false,
   history: freshHistory(),
@@ -122,7 +133,7 @@ function topbar(view) {
   return `<header class="site-header">
     <div class="header-inner">
       <button type="button" class="brand" data-view="overview" aria-label="返回数据总览"><span class="brand-name">破幕观测站</span></button>
-      <nav class="main-nav" aria-label="主导航">${item("overview", "数据总览", "overview")}${item("history", "抽卡记录", "history")}${item("import", "导入数据", "import")}${item("news", "游戏资讯", "news")}${item("about", "关于", "info")}</nav>
+      <nav class="main-nav" aria-label="主导航">${item("overview", "数据总览", "overview")}${item("history", "抽卡记录", "history")}${item("catalog", "五星图鉴", "star")}${item("import", "导入数据", "import")}${item("news", "游戏资讯", "news")}${item("about", "关于", "info")}</nav>
       <div class="header-tools">
         <label class="account-label" for="account-select">当前账簿</label>
         <select id="account-select" class="account-select" aria-label="切换账簿"${accounts.length ? "" : " disabled"}>${options}</select>
@@ -135,6 +146,7 @@ function topbar(view) {
 function mainContent() {
   const boot = state.boot;
   const active = boot.selected_account;
+  if (state.view === "catalog") return fiveStarView();
   if (state.view === "news") return newsView();
   if (state.view === "about") return aboutView();
   if (state.view === "import") return state.mobile ? mobileImportView() : importView();
@@ -232,6 +244,41 @@ function aboutView() {
       <div class="about-news-copy"><span class="section-label">游戏资讯</span><h2 id="about-news-title">版本活动日历</h2><p>《白银之城》活动排期与版本资讯，点击即可查看。</p></div>
       <button type="button" class="btn btn-outline about-news-button" data-view="news"><span>查看游戏资讯</span>${icon("arrowRight")}</button>
     </section>
+  </div>`;
+}
+
+function fiveStarView() {
+  const categories = [
+    { key: "characters", label: "角色", kind: "角色", iconName: "role", names: FIVE_STAR_COLLECTION.characters },
+    { key: "weapons", label: "武器", kind: "武器", iconName: "star", names: FIVE_STAR_COLLECTION.weapons },
+  ];
+  const catalog = categories.some((category) => category.key === state.catalogTab) ? state.catalogTab : "characters";
+  const activeCategory = categories.find((category) => category.key === catalog) || categories[0];
+  const total = categories.reduce((sum, category) => sum + category.names.length, 0);
+  const tabs = categories.map((category) => {
+    const selected = category.key === catalog;
+    return `<button type="button" role="tab" id="catalog-tab-${category.key}" class="catalog-tab${selected ? " active" : ""}" aria-selected="${selected}" aria-controls="catalog-panel-${category.key}" data-action="catalog-tab" data-catalog-tab="${category.key}">${icon(category.iconName)}<span>${category.label}</span><span class="catalog-tab-count">${category.names.length}</span></button>`;
+  }).join("");
+  const cards = activeCategory.names.map((name, index) => {
+    const art = artUrl(name);
+    const media = art
+      ? `<img src="${esc(art)}" alt="${esc(name)} · 五星${activeCategory.kind}" loading="lazy" decoding="async">`
+      : `<span class="catalog-fallback" aria-hidden="true">${esc(Array.from(String(name || "").trim())[0] || "星")}</span>`;
+    return `<figure class="catalog-card catalog-card--${catalog}">
+      <div class="catalog-art">${media}</div>
+      <figcaption class="catalog-caption"><span class="catalog-index" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><h2 class="catalog-name">${esc(name)}</h2></figcaption>
+    </figure>`;
+  }).join("");
+  return `<div class="catalog-view">
+    <div class="page-head catalog-page-head">
+      <div><span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1><p>收录全部五星角色与五星武器（游戏内称为「动机」），可随时查看每一幅五星立绘。</p></div>
+      <div class="catalog-total" aria-label="共收录 ${total} 幅五星立绘"><strong>${total}</strong><span>幅五星立绘</span></div>
+    </div>
+    <div class="catalog-tabs" role="tablist" aria-label="五星分类">${tabs}</div>
+    <section class="catalog-panel" id="catalog-panel-${catalog}" role="tabpanel" aria-labelledby="catalog-tab-${catalog}" tabindex="0">
+      <div class="catalog-grid">${cards}</div>
+    </section>
+    <p class="catalog-note">${icon("info")}<span>本页是全部五星的本地图鉴，不依赖当前账簿；未导入记录也可查看。</span></p>
   </div>`;
 }
 
@@ -1479,7 +1526,7 @@ async function load(accountKey = state.selected, opts = {}) {
     if (state.selected) localStorage.setItem("silver-ledger-account", state.selected);
     else localStorage.removeItem("silver-ledger-account");
     state.fatal = null;
-    if (!data.selected_account && !["import", "news", "about"].includes(state.view)) state.view = "overview";
+    if (!data.selected_account && !["catalog", "import", "news", "about"].includes(state.view)) state.view = "overview";
     render();
     if (state.view === "history" && !opts.skipHistory) await loadHistory(true);
   } catch (error) {
@@ -1772,7 +1819,7 @@ function exportCurrent(format) {
 }
 
 function goView(view) {
-  if (!["overview", "history", "import", "news", "about"].includes(view)) return;
+  if (!["overview", "history", "catalog", "import", "news", "about"].includes(view)) return;
   if (view === "history" && !state.boot?.selected_account) view = "overview";
   if (state.newsPreview !== null) closeNewsLightbox(false);
   if (state.analysisOpen) closeAnalysisSheet(false);
@@ -1855,6 +1902,16 @@ document.addEventListener("click", async (event) => {
   if (action === "pool-tab") {
     if (state.view !== "overview") return;
     state.poolTab = target.dataset.pool || "";
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+    return;
+  }
+  if (action === "catalog-tab") {
+    if (state.view !== "catalog") return;
+    const category = target.dataset.catalogTab || "";
+    if (!["characters", "weapons"].includes(category) || category === state.catalogTab) return;
+    state.catalogTab = category;
     const y = window.scrollY;
     render();
     window.scrollTo(0, y);
