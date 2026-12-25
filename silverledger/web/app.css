@@ -450,10 +450,11 @@ body.news-lightbox-open { overflow: hidden; }
 .about-panel-title svg { width: 16px; height: 16px; color: var(--gold); }
 .about-author-row, .about-thanks-person { display: flex; align-items: center; gap: 13px; }
 .about-avatar { display: block; flex: none; width: 56px; height: 56px; object-fit: cover; object-position: center; background: #fff; border: 2px solid rgba(236, 187, 80, 0.42); border-radius: 50%; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32); }
-.about-thanks-person { gap: 16px; }
-.about-thanks-avatar { width: 144px; height: 140px; border-radius: 24px; background: #1a1310; }
+.about-thanks-person { gap: 12px; }
+.about-thanks-avatar { width: 44px; height: 43px; border-radius: 8px; background: #1a1310; }
 .about-author-line { display: block; min-width: 0; margin: 0; color: #ac9a86; font-size: 13.5px; line-height: 1.6; }
 .about-author-line strong { display: block; margin-top: 2px; color: #f4e8d7; font-size: 22px; font-weight: 800; line-height: 1.35; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.about-thanks .about-author-line strong { font-size: 18px; }
 .about-star { grid-area: star; display: flex; align-items: flex-start; gap: 13px; padding: 22px 22px 21px; background: linear-gradient(135deg, rgba(236, 187, 80, 0.105), rgba(43, 33, 24, 0.86) 55%, rgba(34, 27, 32, 0.95)); border-color: rgba(236, 187, 80, 0.23); }
 .about-star-icon { flex: none; width: 27px; height: 27px; margin-top: 2px; color: var(--gold-bright); filter: drop-shadow(0 0 9px rgba(236, 187, 80, 0.28)); }
 .about-star-icon path { fill: currentColor; stroke: none; }

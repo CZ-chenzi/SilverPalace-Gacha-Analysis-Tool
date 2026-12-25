@@ -214,8 +214,8 @@ function aboutView() {
           <h2 class="about-panel-title" id="about-thanks-title">${icon("heart")}<span>感谢</span></h2>
           <div class="about-thanks-body">
             <div class="about-thanks-person">
-              <img class="about-avatar about-thanks-avatar" src="/thanks-avatar.webp" alt="感谢者 狩妊 的头像" width="144" height="140" loading="lazy" decoding="async">
-              <p class="about-author-line"><span>感谢者:</span><strong>狩妊</strong></p>
+              <img class="about-avatar about-thanks-avatar" src="/thanks-avatar.webp" alt="感谢 狩妊 的头像" width="44" height="43" loading="lazy" decoding="async">
+              <p class="about-author-line"><span>感谢:</span><strong>狩妊</strong></p>
             </div>
           </div>
         </section>

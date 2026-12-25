@@ -86,9 +86,9 @@ class AboutThanksSectionTests(unittest.TestCase):
             self.assertIn('<div class="about-thanks-body">', panel)
             self.assertIn('class="about-avatar about-thanks-avatar"', panel)
             self.assertIn('src="/thanks-avatar.webp"', panel)
-            self.assertIn('alt="感谢者 狩妊 的头像"', panel)
-            self.assertIn('width="144" height="140"', panel)
-            self.assertIn('<span>感谢者:</span><strong>狩妊</strong>', panel)
+            self.assertIn('alt="感谢 狩妊 的头像"', panel)
+            self.assertIn('width="44" height="43"', panel)
+            self.assertIn('<span>感谢:</span><strong>狩妊</strong>', panel)
             self.assertNotIn('<div class="about-thanks-body"></div>', panel)
 
     def test_thanks_panel_has_supporter_styling_and_tablet_layout(self):
@@ -100,11 +100,23 @@ class AboutThanksSectionTests(unittest.TestCase):
             self.assertIn(".about-thanks .about-panel-title { margin-bottom: 16px; }", stylesheet)
             self.assertIn(".about-thanks-body { flex: 1; display: flex; align-items: center; min-height: 46px; }", stylesheet)
             self.assertIn(".about-author-row, .about-thanks-person { display: flex; align-items: center; gap: 13px; }", stylesheet)
-            self.assertIn(".about-thanks-person { gap: 16px; }", stylesheet)
-            self.assertIn(".about-thanks-avatar { width: 144px; height: 140px; border-radius: 24px; background: #1a1310; }", stylesheet)
+            self.assertIn(".about-thanks-person { gap: 12px; }", stylesheet)
+            self.assertIn(".about-thanks-avatar { width: 44px; height: 43px; border-radius: 8px; background: #1a1310; }", stylesheet)
             self.assertIn('grid-template-areas: "author star" "thanks star";', stylesheet)
             self.assertIn('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto;', stylesheet)
             self.assertIn('@media (max-width: 680px)', stylesheet)
+
+    def test_thanks_credit_is_smaller_than_production_credit(self):
+        script = (ROOT / "silverledger" / "web" / "app.js").read_text(encoding="utf-8")
+        stylesheet = (ROOT / "silverledger" / "web" / "app.css").read_text(encoding="utf-8")
+        author_row = script[script.index('class="about-author-row"') : script.index('class="about-thanks-body"')]
+        thanks_row = script[script.index('class="about-thanks-person"') : script.index('<section class="card about-panel about-star"')]
+        author_avatar = tuple(int(v) for v in re.search(r'width="(\d+)" height="(\d+)"', author_row).groups())
+        thanks_avatar = tuple(int(v) for v in re.search(r'width="(\d+)" height="(\d+)"', thanks_row).groups())
+        self.assertTrue(all(t < a for t, a in zip(thanks_avatar, author_avatar)))
+        author_name = int(re.search(r"\.about-author-line strong \{[^}]*font-size: (\d+)px", stylesheet).group(1))
+        thanks_name = int(re.search(r"\.about-thanks \.about-author-line strong \{ font-size: (\d+)px; \}", stylesheet).group(1))
+        self.assertLess(thanks_name, author_name)
 
     def test_thanks_avatar_is_registered_for_desktop_and_mobile_routes(self):
         for relative in (
