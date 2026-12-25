@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Android 11+ 仅用于列出可启动的应用，供用户选择要捕获的游戏。 -->
+    <!-- Android 11+ 用于自动识别《白银之城》，也用于没找到时回退到可捕获应用列表。 -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

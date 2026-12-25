@@ -1208,7 +1208,7 @@ function mobileImportView() {
   const captureEnabled = standalone && state.captureAvailable;
   const captureCard = captureEnabled ? `<section class="card mobile-import-card capture-card" aria-labelledby="capture-title">
       <div class="card-head"><h2 id="capture-title">自动捕获官方链接</h2><span class="badge-gold">免断网</span></div>
-      <p class="card-desc">选择游戏并开启本机捕获，不用断开 Wi-Fi。开启后请切回游戏<strong>重新进入</strong>「破幕记录」，复制这次新出现的错误页文字，回来后会提取官方链接并导入。开启前剪贴板里的旧错误页不会被读取。如果没有自动捕获，请立刻手动粘贴：链接有效期很短，操作一定要快。</p>
+      <p class="card-desc">点下方按钮开启本机捕获，会<strong>自动选择《白银之城》</strong>（找不到时再从列表选），不用断开 Wi-Fi。开启后请切回游戏<strong>重新进入</strong>「破幕记录」，复制这次新出现的错误页文字，回来后会提取官方链接并导入。一次导入完成后自动捕获仍会继续，无需重新开启 VPN，可连续导入；不需要时可在下方或通知栏停止。开启前剪贴板里的旧错误页不会被读取。如果没有自动捕获，请立刻手动粘贴：链接有效期很短，操作一定要快。</p>
       <div id="capture-live" aria-live="polite">${captureStatusView()}</div>
     </section>` : "";
   return `
@@ -1250,7 +1250,7 @@ function captureStatusView() {
   const starting = Boolean(capture.starting);
   const label = esc(capture.label || "");
   const status = active
-    ? `<div class="capture-running">${icon("shield")}<div><strong>自动捕获运行中${label ? ` · ${label}` : ""}</strong><span>现在切回游戏，重新进入「破幕记录」；出现无法连接提示后，全选并复制这次新出现的错误页文字，再立刻回到这里。没有自动捕获时，请马上在下方手动粘贴并导入，拖久链接会失效。开启前的旧剪贴板和旧错误页不会使用。离开本应用后捕获仍会继续，可在通知栏或这里停止。</span></div></div>`
+    ? `<div class="capture-running">${icon("shield")}<div><strong>自动捕获运行中${label ? ` · ${label}` : ""}</strong><span>现在切回游戏，重新进入「破幕记录」；出现无法连接提示后，全选并复制这次新出现的错误页文字，再立刻回到这里。没有自动捕获时，请马上在下方手动粘贴并导入，拖久链接会失效。开启前的旧剪贴板和旧错误页不会使用。离开本应用或完成导入后捕获仍会继续，不需要重新开启 VPN，可连续导入；可在通知栏或这里停止。</span></div></div>`
     : starting
       ? `<div class="capture-starting"><span class="capture-spinner" aria-hidden="true"></span><div><strong>正在开启自动捕获…</strong><span>请留意系统弹出的本机 VPN 授权提示。</span></div></div>`
       : "";
@@ -1258,12 +1258,12 @@ function captureStatusView() {
   const urgency = `<div class="capture-urgency" role="note">${icon("warning")}<div><strong>时间很紧：没有自动捕获，就立刻手动粘贴</strong><span>复制完错误页文字后，如果没有自动捕获，请马上回到破幕观测站，将文字粘贴到下方「手动粘贴官方记录」并导入。整个过程一定要快，链接有效期很短，拖久了 URL 会失效，只能彻底退出并重开游戏后重新获取。</span></div></div>`;
   const action = active
     ? `<button type="button" class="btn btn-outline btn-wide btn-mobile-primary" data-action="capture-stop">${icon("close")}停止自动捕获</button>`
-    : `<button type="button" class="btn btn-gold btn-wide btn-mobile-primary" data-action="capture-start"${starting ? " disabled" : ""}>${icon("shield")}${starting ? "正在开启…" : "选择游戏并开启自动捕获"}</button>`;
+    : `<button type="button" class="btn btn-gold btn-wide btn-mobile-primary" data-action="capture-start"${starting ? " disabled" : ""}>${icon("shield")}${starting ? "正在开启…" : "开启自动捕获"}</button>`;
   return `${status}${error}${urgency}
     <ol class="capture-steps">
-      <li><b>1</b><span>先关闭之前打开过的错误页；如游戏仍保留旧页面，请彻底退出后重开。再点下方按钮选择游戏，首次使用请允许系统的“本机 VPN”和通知权限。</span></li>
+      <li><b>1</b><span>先关闭之前打开过的错误页；如游戏仍保留旧页面，请彻底退出后重开。点下方「开启自动捕获」，会自动选择《白银之城》（找不到时再从列表选）并请求系统权限；首次使用请允许“本机 VPN”和通知权限。</span></li>
       <li><b>2</b><span>切回游戏，重新进入「破幕记录」让游戏生成一条新链接；等待无法连接提示，不要刷新开启前的旧错误页。</span></li>
-      <li><b>3</b><span>全选并复制这次新出现的错误页文字，立刻切回破幕观测站：正常情况下会自动清洗并导入；如果没有自动捕获，马上把文字粘贴到下方手动导入，不要等待，链接很快就会失效。</span></li>
+      <li><b>3</b><span>全选并复制这次新出现的错误页文字，立刻切回破幕观测站：正常情况下会自动清洗并导入；导入完成后自动捕获仍会继续，可重复获取下一条记录，无需重新开启 VPN。如果没有自动捕获，马上把文字粘贴到下方手动导入，不要等待，链接很快就会失效。</span></li>
     </ol>
     ${action}
     <p class="small-note capture-privacy">${icon("shield")}<span>仅在所选游戏查询破幕记录官方域名时拦截，其他域名和其他应用正常联网。不改系统 hosts 或代理，不读取 HTTPS 内容；捕获到的文字只存在内存中，不写入账簿或备份。</span></p>`;
@@ -1636,11 +1636,6 @@ async function importLedgerFile(file) {
 }
 
 async function finishImport(result) {
-  if (state.captureAvailable && (state.capture.active || state.capture.starting)) {
-    try { window.PomuNative.stopCapture(); } catch (error) { /* 导入已完成，停止失败不影响结果 */ }
-    state.capture = { active: false, starting: false, label: "", pendingId: 0, lastError: "" };
-    updateCaptureLive();
-  }
   state.selected = result.account_key;
   state.poolTab = "";
   localStorage.setItem("silver-ledger-account", result.account_key);
@@ -1648,33 +1643,36 @@ async function finishImport(result) {
   resetHistory();
   await load(result.account_key);
   const note = result.note ? `${result.note}` : "";
+  const captureNote = state.captureAvailable && state.capture?.active
+    ? " 自动捕获仍在运行，无需重新开启 VPN；不需要时可在通知栏或「导入数据」里停止。"
+    : "";
   if (result.source === "clipboard") {
     const imported = result.imported_pull_count ?? result.pull_count;
     const importedGold = result.imported_gold_count ?? result.gold_count;
     toast(
       `已导入 ${int(imported)} 抽记录`,
       "success",
-      `本次读取 ${int(result.pages)} 页，其中五星 ${int(importedGold)} 条；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${note}`,
+      `本次读取 ${int(result.pages)} 页，其中五星 ${int(importedGold)} 条；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${note}${captureNote}`,
     );
   } else if (result.source === "file") {
     const format = String(result.format || "").toUpperCase();
     toast(
       result.replaced ? `已重新导入 ${int(result.pull_count)} 抽记录` : `已导入 ${int(result.pull_count)} 抽记录`,
       "success",
-      `来自 ${format} 文件「${result.filename || ""}」；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。`,
+      `来自 ${format} 文件「${result.filename || ""}」；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${captureNote}`,
     );
   } else if (result.source === "direct") {
     toast(
       `已读取 ${int(result.pull_count)} 抽记录`,
       "success",
-      `来自五个官方卡池，共 ${int(result.pages)} 页，其中五星 ${int(result.gold_count)} 条。${note}`,
+      `来自五个官方卡池，共 ${int(result.pages)} 页，其中五星 ${int(result.gold_count)} 条。${note}${captureNote}`,
     );
   } else {
     const imported = result.imported_pull_count ?? result.pull_count;
     const importedGold = result.imported_gold_count ?? result.gold_count;
     const detail = result.imported_pull_count != null
-      ? `本次读取 ${int(result.pages)} 页，其中五星 ${int(importedGold)} 条；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${note}`
-      : `其中五星记录 ${int(result.gold_count)} 条，来自 ${int(result.pages)} 页记录。${note}`;
+      ? `本次读取 ${int(result.pages)} 页，其中五星 ${int(importedGold)} 条；当前账簿共 ${int(result.pull_count)} 抽、五星 ${int(result.gold_count)} 条。${note}${captureNote}`
+      : `其中五星记录 ${int(result.gold_count)} 条，来自 ${int(result.pages)} 页记录。${note}${captureNote}`;
     toast(`已导入 ${int(imported)} 抽记录`, "success", detail);
   }
 }
@@ -1876,7 +1874,7 @@ document.addEventListener("click", async (event) => {
     try {
       window.PomuNative.chooseCaptureApp();
     } catch (error) {
-      toast("无法打开游戏列表", "error", "请重新打开应用后重试。");
+      toast("无法开启自动捕获", "error", "请重新打开应用后重试。");
     }
     return;
   }

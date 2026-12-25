@@ -354,7 +354,7 @@ public final class CaptureVpnService extends VpnService {
         return builder
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("自动捕获已开启")
-                .setContentText("仅在「" + label + "」查询破幕记录域名时拦截，复制错误页文字后回到观测站")
+                .setContentText("仅在「" + label + "」查询破幕记录域名时拦截；导入完成后仍会继续捕获")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -415,10 +415,7 @@ public final class CaptureVpnService extends VpnService {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        shutdownTunnel();
-        CaptureState.markStopped();
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        // 划掉最近任务只是关闭界面，不停止用户开启的自动捕获；通知栏或 App 内仍可随时停止。
         super.onTaskRemoved(rootIntent);
     }
 

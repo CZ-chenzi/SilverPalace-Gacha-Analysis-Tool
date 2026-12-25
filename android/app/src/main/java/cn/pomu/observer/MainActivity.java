@@ -66,6 +66,10 @@ public final class MainActivity extends Activity {
     private static final long MAX_EXPORT_BYTES = 64L * 1024 * 1024;
     private static final int MAX_ANALYSIS_IMAGE_BYTES = 32 * 1024 * 1024;
     private static final int MAX_ANALYSIS_BASE64_CHARS = ((MAX_ANALYSIS_IMAGE_BYTES + 2) / 3) * 4 + 1024;
+    private static final String[] SILVER_PALACE_PACKAGES = {
+            "com.happyelements.silverpalace",
+            "com.elementagames.silverpalace.google"
+    };
 
     private WebView webView;
     private View loadingPanel;
@@ -336,6 +340,40 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static int silverPalaceMatchScore(String packageName, String label) {
+        String id = packageName == null ? "" : packageName.toLowerCase(Locale.ROOT);
+        for (String exact : SILVER_PALACE_PACKAGES) {
+            if (exact.equals(id)) {
+                return 3;
+            }
+        }
+        // 不同渠道的包名可能带后缀；包名能认出来时优先于只靠应用名匹配的其它应用。
+        if (id.replace("_", "").replace("-", "").contains("silverpalace")) {
+            return 2;
+        }
+        String compactLabel = label == null ? "" : label.replace(" ", "").replace("\u3000", "").toLowerCase(Locale.ROOT);
+        if (compactLabel.contains("白银之城") || compactLabel.contains("白銀之城") || compactLabel.contains("silverpalace")) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private static String findSilverPalacePackage(Map<String, String> apps) {
+        String found = null;
+        int best = 0;
+        for (Map.Entry<String, String> entry : apps.entrySet()) {
+            int score = silverPalaceMatchScore(entry.getKey(), entry.getValue());
+            if (score > best) {
+                best = score;
+                found = entry.getKey();
+                if (score == 3) {
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
     private void showCaptureAppChooser() {
         if (CaptureState.isActive() || CaptureState.isStarting()) {
             toastOnUi("请先停止当前自动捕获");
@@ -360,6 +398,13 @@ public final class MainActivity extends Activity {
                 toastOnUi("没有找到可捕获的应用，请先安装并打开游戏");
                 return;
             }
+            String preferred = findSilverPalacePackage(apps);
+            if (preferred != null) {
+                beginCapture(preferred, apps.get(preferred));
+                return;
+            }
+            // 没找到《白银之城》时保留完整列表，方便玩家改选其它想捕获的游戏。
+            toastOnUi("未找到《白银之城》，请选择要捕获的游戏");
             List<String> packages = new ArrayList<>(apps.keySet());
             packages.sort((left, right) -> apps.get(left).compareToIgnoreCase(apps.get(right)));
             String[] labels = new String[packages.size()];
@@ -444,7 +489,15 @@ public final class MainActivity extends Activity {
         pendingCapturePackage = null;
         pendingCaptureLabel = null;
         CaptureState.markStopped();
-        stopService(new Intent(this, CaptureVpnService.class));
+        Intent stopIntent = new Intent(this, CaptureVpnService.class)
+                .setAction(CaptureVpnService.ACTION_STOP);
+        try {
+            // VPN 建立后系统仍绑着服务，只调用 stopService 不会关闭 TUN；显式送达 ACTION_STOP 才能停止。
+            startService(stopIntent);
+        } catch (Exception error) {
+            Log.e(TAG, "无法停止自动捕获服务", error);
+            stopService(new Intent(this, CaptureVpnService.class));
+        }
     }
 
     @Override
@@ -770,11 +823,7 @@ public final class MainActivity extends Activity {
         public void stopCapture() {
             // 先把内存状态置为停止，避免网页刚完成导入时读到上一帧的 active。
             CaptureState.markStopped();
-            runOnUiThread(() -> {
-                if (!isFinishing() && !isDestroyed()) {
-                    stopCaptureService();
-                }
-            });
+            runOnUiThread(() -> stopCaptureService());
         }
     }
 
@@ -791,9 +840,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         clipboardHandler.removeCallbacksAndMessages(null);
-        if (isFinishing()) {
-            stopCaptureService();
-        }
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
             filePathCallback = null;

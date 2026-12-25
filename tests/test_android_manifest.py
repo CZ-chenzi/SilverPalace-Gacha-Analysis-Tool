@@ -68,6 +68,134 @@ class AndroidCaptureNoticeTests(unittest.TestCase):
             self.assertEqual(android_copy, desktop, name)
 
 
+class AndroidCaptureContinuityTests(unittest.TestCase):
+    SCRIPT_PATHS = (
+        Path("silverledger") / "web" / "app.js",
+        Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.js",
+    )
+
+    def setUp(self):
+        self.activity = (
+            ROOT
+            / "android"
+            / "app"
+            / "src"
+            / "main"
+            / "java"
+            / "cn"
+            / "pomu"
+            / "observer"
+            / "MainActivity.java"
+        ).read_text(encoding="utf-8")
+        self.vpn_service = (
+            ROOT
+            / "android"
+            / "app"
+            / "src"
+            / "main"
+            / "java"
+            / "cn"
+            / "pomu"
+            / "observer"
+            / "CaptureVpnService.java"
+        ).read_text(encoding="utf-8")
+
+    def test_successful_import_keeps_capture_running_until_the_user_stops_it(self):
+        for relative in self.SCRIPT_PATHS:
+            script = (ROOT / relative).read_text(encoding="utf-8")
+            start = script.index("async function finishImport(result) {")
+            body = script[start : script.index("\nasync function submitLink()", start)]
+            with self.subTest(relative=relative, assertion="finishImport keeps the VPN"):
+                self.assertNotIn("stopCapture", body)
+                self.assertNotIn("state.capture = { active: false", body)
+                self.assertIn(
+                    "const captureNote = state.captureAvailable && state.capture?.active",
+                    body,
+                )
+                self.assertIn(
+                    "自动捕获仍在运行，无需重新开启 VPN；不需要时可在通知栏或「导入数据」里停止。",
+                    body,
+                )
+                self.assertIn("${captureNote}", body)
+            with self.subTest(relative=relative, assertion="explicit stop is retained"):
+                stop_at = script.index('if (action === "capture-stop")')
+                stop_block = script[stop_at : script.index("return;", stop_at)]
+                self.assertIn("window.PomuNative.stopCapture()", stop_block)
+
+    def test_capture_ui_and_readme_describe_auto_selection_and_continuity(self):
+        for relative in self.SCRIPT_PATHS:
+            script = (ROOT / relative).read_text(encoding="utf-8")
+            with self.subTest(relative=relative):
+                self.assertIn("自动选择《白银之城》", script)
+                self.assertIn(
+                    "一次导入完成后自动捕获仍会继续，无需重新开启 VPN，可连续导入",
+                    script,
+                )
+                self.assertIn(
+                    "离开本应用或完成导入后捕获仍会继续，不需要重新开启 VPN，可连续导入",
+                    script,
+                )
+                self.assertIn(
+                    "导入完成后自动捕获仍会继续，可重复获取下一条记录，无需重新开启 VPN。",
+                    script,
+                )
+                self.assertIn('"开启自动捕获"', script)
+                self.assertNotIn("选择游戏并开启自动捕获", script)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("自动选择《白银之城》", readme)
+        self.assertIn("无需重新开启 VPN", readme)
+        self.assertNotIn("选择游戏并开启自动捕获", readme)
+
+    def test_start_button_auto_selects_silver_palace_before_falling_back_to_chooser(self):
+        self.assertIn('"com.happyelements.silverpalace"', self.activity)
+        self.assertIn('"com.elementagames.silverpalace.google"', self.activity)
+        self.assertIn('id.replace("_", "").replace("-", "").contains("silverpalace")', self.activity)
+        self.assertIn('compactLabel.contains("白银之城")', self.activity)
+        self.assertIn('compactLabel.contains("白銀之城")', self.activity)
+        self.assertIn('compactLabel.contains("silverpalace")', self.activity)
+        chooser = self.activity[
+            self.activity.index("private void showCaptureAppChooser()") : self.activity.index(
+                "private void beginCapture("
+            )
+        ]
+        matched = chooser.index("String preferred = findSilverPalacePackage(apps);")
+        automatic = chooser.index("beginCapture(preferred, apps.get(preferred));")
+        fallback = chooser.index("new AlertDialog.Builder(this)")
+        self.assertLess(matched, automatic)
+        self.assertLess(automatic, fallback)
+        self.assertIn("未找到《白银之城》，请选择要捕获的游戏", chooser)
+        self.assertIn("queryIntentActivities", chooser)
+
+    def test_capture_survives_activity_destroy_and_recent_task_removal(self):
+        destroy_at = self.activity.index(
+            "protected void onDestroy()", self.activity.index("public void onBackPressed()")
+        )
+        activity_destroy = self.activity[destroy_at:]
+        self.assertNotIn("stopCaptureService", activity_destroy)
+        self.assertIn("clipboardHandler.removeCallbacksAndMessages(null);", activity_destroy)
+        self.assertIn("runOnUiThread(() -> stopCaptureService());", self.activity)
+        stop_method = self.activity[
+            self.activity.index("private void stopCaptureService()") : self.activity.index(
+                "public void onRequestPermissionsResult("
+            )
+        ]
+        self.assertIn("setAction(CaptureVpnService.ACTION_STOP)", stop_method)
+        self.assertIn("startService(stopIntent)", stop_method)
+
+        task_at = self.vpn_service.index("public void onTaskRemoved(Intent rootIntent)")
+        service_destroy_at = self.vpn_service.index("public void onDestroy()", task_at)
+        task_removed = self.vpn_service[task_at:service_destroy_at]
+        self.assertNotIn("shutdownTunnel", task_removed)
+        self.assertNotIn("markStopped", task_removed)
+        self.assertNotIn("stopSelf", task_removed)
+        self.assertIn("super.onTaskRemoved(rootIntent);", task_removed)
+        self.assertIn("shutdownTunnel();", self.vpn_service[service_destroy_at:])
+        self.assertIn("CaptureState.markStopped();", self.vpn_service[service_destroy_at:])
+
+    def test_notification_says_capture_continues_after_import(self):
+        self.assertIn("导入完成后仍会继续捕获", self.vpn_service)
+
+
 class AboutThanksSectionTests(unittest.TestCase):
     def test_about_page_credits_supporter_with_avatar_after_production_credits(self):
         for relative in (
