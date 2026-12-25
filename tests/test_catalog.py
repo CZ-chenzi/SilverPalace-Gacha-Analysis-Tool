@@ -101,8 +101,9 @@ class FiveStarCatalogTests(unittest.TestCase):
                 self.assertIn('data-catalog-tab="${category.key}"', view)
                 self.assertIn('class="catalog-card catalog-card--${catalog}"', view)
                 self.assertIn('class="catalog-tab-count"', view)
-                self.assertIn("五星角色", view)
-                self.assertIn("五星武器", view)
+                self.assertIn('alt="${esc(name)} · 五星${activeCategory.kind}"', view)
+                self.assertIn('kind: "角色"', view)
+                self.assertIn('kind: "武器"', view)
                 self.assertIn("五星图鉴", script)
                 action_at = script.index('if (action === "catalog-tab") {')
                 action = script[action_at : action_at + 650]
@@ -136,6 +137,25 @@ class FiveStarCatalogTests(unittest.TestCase):
                     2,
                 )
                 self.assertNotIn("grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 4px;", stylesheet)
+
+    def test_catalog_omits_the_removed_intro_and_footer_copy(self):
+        removed_copy = (
+            "收录全部五星角色与五星武器（游戏内称为「动机」），可随时查看每一幅五星立绘。",
+            "本页是全部五星的本地图鉴，不依赖当前账簿；未导入记录也可查看。",
+        )
+        for web_root in WEB_ROOTS:
+            with self.subTest(web_root=web_root):
+                script = (web_root / "app.js").read_text(encoding="utf-8")
+                view_at = script.index("function fiveStarView()")
+                view = script[view_at : script.index("function openNewsImage(", view_at)]
+                for phrase in removed_copy:
+                    self.assertNotIn(phrase, view)
+                self.assertNotIn("catalog-note", view)
+                self.assertIn('<span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1></div>', view)
+                self.assertIn('class="catalog-total"', view)
+                stylesheet = (web_root / "app.css").read_text(encoding="utf-8")
+                self.assertNotIn("catalog-note", stylesheet)
+                self.assertNotIn(".catalog-page-head p", stylesheet)
 
 
 if __name__ == "__main__":

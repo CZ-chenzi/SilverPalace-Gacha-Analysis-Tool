@@ -271,14 +271,13 @@ function fiveStarView() {
   }).join("");
   return `<div class="catalog-view">
     <div class="page-head catalog-page-head">
-      <div><span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1><p>收录全部五星角色与五星武器（游戏内称为「动机」），可随时查看每一幅五星立绘。</p></div>
+      <div><span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1></div>
       <div class="catalog-total" aria-label="共收录 ${total} 幅五星立绘"><strong>${total}</strong><span>幅五星立绘</span></div>
     </div>
     <div class="catalog-tabs" role="tablist" aria-label="五星分类">${tabs}</div>
     <section class="catalog-panel" id="catalog-panel-${catalog}" role="tabpanel" aria-labelledby="catalog-tab-${catalog}" tabindex="0">
       <div class="catalog-grid">${cards}</div>
     </section>
-    <p class="catalog-note">${icon("info")}<span>本页是全部五星的本地图鉴，不依赖当前账簿；未导入记录也可查看。</span></p>
   </div>`;
 }
 
