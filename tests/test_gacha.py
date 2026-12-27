@@ -3,8 +3,10 @@ import json
 import tempfile
 import time
 import unittest
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 from silverledger.gacha import (
@@ -360,6 +362,151 @@ class CursorPaginationTests(unittest.TestCase):
         self.assertEqual(len(client.requests), 1)
 
 
+class _RetryResponse:
+    def __init__(self, body, url):
+        self.body = body
+        self.url = url
+
+    def read(self, size=-1):
+        return self.body if size < 0 else self.body[:size]
+
+    def geturl(self):
+        return self.url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _ScriptedOpener:
+    def __init__(self, *steps):
+        self.steps = list(steps)
+        self.calls = []
+
+    def open(self, request, timeout=None):
+        self.calls.append((request.full_url, {k.lower(): v for k, v in request.header_items()}, timeout))
+        step = self.steps.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return step
+
+
+class LinkImportRetryTests(unittest.TestCase):
+    PAGE = (
+        '<script>window.GACHA_ACCESS_TOKEN = "test-token"; '
+        'window.GACHA_LIST_URL = "/server/index.php/gacha/get_list";</script>'
+    )
+    LIST_URL = f"https://{OFFICIAL_HOST}{LIST_PATH}"
+
+    @staticmethod
+    def list_json():
+        payload = {
+            "code": 0,
+            "data": {
+                "total_page": 1,
+                "next_cursor": None,
+                "log_data": [{
+                    "item_name": "角色甲", "item_type_name": "角色",
+                    "pool_type_name": "限时剧目", "date": "2026-06-01 10:00:00", "level": "4",
+                }],
+            },
+        }
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    @staticmethod
+    def throttle(retry_after=None, status=429):
+        headers = Message()
+        if retry_after is not None:
+            headers["Retry-After"] = str(retry_after)
+        return HTTPError("https://example.test/", status, "Server error", headers, None)
+
+    @staticmethod
+    def opener(*steps):
+        return _ScriptedOpener(*steps)
+
+    @staticmethod
+    def client(sleeps, opener):
+        client = GachaClient(sleep=sleeps.append)
+        client.opener = opener
+        return client
+
+    def test_429_on_link_uses_retry_after_then_imports_from_the_same_link(self):
+        response = _RetryResponse(self.PAGE.encode("utf-8"), official_link())
+        page = _RetryResponse(self.list_json(), self.LIST_URL)
+        opener = self.opener(self.throttle("2"), response, page)
+        sleeps = []
+        snapshot = self.client(sleeps, opener).import_from_link(official_link())
+        self.assertEqual(sleeps, [2.0])
+        self.assertEqual([call[0] for call in opener.calls[:2]], [official_link(), official_link()])
+        self.assertTrue(opener.calls[2][0].startswith(self.LIST_URL + "?"))
+        self.assertEqual(opener.calls[-1][1].get("authorization"), "Bearer test-token")
+        self.assertEqual([row["item_name"] for row in snapshot.rows], ["角色甲"])
+        self.assertEqual((snapshot.pages, snapshot.total_pages), (1, 1))
+
+    def test_429_on_a_page_retries_without_restarting_the_import(self):
+        html = _RetryResponse(self.PAGE.encode("utf-8"), official_link())
+        page = _RetryResponse(self.list_json(), self.LIST_URL)
+        opener = self.opener(html, self.throttle("1.5"), page)
+        sleeps = []
+        snapshot = self.client(sleeps, opener).import_from_link(official_link())
+        self.assertEqual(sleeps, [1.5])
+        self.assertEqual(opener.calls[0][0], official_link())
+        self.assertEqual(opener.calls[1][0], opener.calls[2][0])
+        self.assertTrue(opener.calls[1][0].startswith(self.LIST_URL + "?"))
+        self.assertEqual(opener.calls[1][1].get("authorization"), "Bearer test-token")
+        self.assertEqual(len(snapshot.rows), 1)
+
+    def test_429_without_retry_after_uses_exponential_backoff_and_retries(self):
+        opener = self.opener(
+            self.throttle(),
+            self.throttle(retry_after="not-a-number"),
+            _RetryResponse(b"ok", "https://example.test/list"),
+        )
+        sleeps = []
+        body, url = self.client(sleeps, opener)._request("https://example.test/list")
+        self.assertEqual((body, url), (b"ok", "https://example.test/list"))
+        self.assertEqual(sleeps, [1.5, 3.0])
+        self.assertEqual(len(opener.calls), 3)
+
+    def test_retry_after_is_bounded_and_total_wait_stays_within_the_link_window(self):
+        opener = self.opener(self.throttle("999"), self.throttle("999"), _RetryResponse(b"ok", "https://example.test/list"))
+        sleeps = []
+        self.client(sleeps, opener)._request("https://example.test/list")
+        self.assertEqual(sleeps, [30.0, 10.0])
+        self.assertEqual(sum(sleeps), 40.0)
+
+    def test_exhausted_429_reports_network_busy_after_five_retries(self):
+        sleeps = []
+        opener = self.opener(*[self.throttle() for _ in range(6)])
+        with self.assertRaises(GachaError) as caught:
+            self.client(sleeps, opener).import_from_link(official_link())
+        self.assertEqual(caught.exception.code, "network_busy")
+        self.assertIn("自动重试", caught.exception.message)
+        self.assertNotIn(OFFICIAL_HOST, caught.exception.message + caught.exception.hint)
+        self.assertEqual(sleeps, [1.5, 3.0, 6.0, 10.0, 15.0])
+        self.assertEqual(len(opener.calls), 6)
+
+    def test_transient_gateway_error_uses_retry_after(self):
+        opener = self.opener(self.throttle("1", status=503), _RetryResponse(b"ok", "https://example.test/list"))
+        sleeps = []
+        body, _ = self.client(sleeps, opener)._request("https://example.test/list")
+        self.assertEqual(body, b"ok")
+        self.assertEqual(sleeps, [1.0])
+
+    def test_auth_and_ordinary_client_errors_are_not_retried(self):
+        for status, expected in ((401, "ticket_expired"), (404, "network_error")):
+            with self.subTest(status=status):
+                sleeps = []
+                opener = self.opener(self.throttle(status=status))
+                with self.assertRaises(GachaError) as caught:
+                    self.client(sleeps, opener)._request("https://example.test/list")
+                self.assertEqual(caught.exception.code, expected)
+                self.assertEqual(sleeps, [])
+                self.assertEqual(len(opener.calls), 1)
+
+
 class OfficialPoolMergeTests(unittest.TestCase):
     ACCOUNT = "abcdef123456"
     LIMITED = "限时剧目"
@@ -507,6 +654,24 @@ class OfficialPoolMergeTests(unittest.TestCase):
         self.assertEqual(result["imported_pull_count"], 1)
         self.assertEqual(result["preserved_pools"], [self.LIMITED])
         self.assertEqual(self.names(), ["剧目已存", "独白缓存"])
+
+
+class AndroidGachaSourceTests(unittest.TestCase):
+    def test_android_gacha_source_matches_desktop_retry_implementation(self):
+        root = Path(__file__).resolve().parents[1]
+        desktop = (root / "silverledger" / "gacha.py").read_bytes()
+        android_copy = (
+            root
+            / "android"
+            / "app"
+            / "src"
+            / "main"
+            / "python"
+            / "silverledger"
+            / "gacha.py"
+        ).read_bytes()
+        self.assertEqual(android_copy, desktop)
+        self.assertIn("_RETRY_BACKOFF_SECONDS", desktop.decode("utf-8"))
 
 
 if __name__ == "__main__":

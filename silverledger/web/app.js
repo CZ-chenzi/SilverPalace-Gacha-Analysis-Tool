@@ -1887,7 +1887,7 @@ async function submitLink() {
   input.value = "";
   if (box) box.hidden = true;
   state.busy = true;
-  showBusy("正在验证链接", "正在通过官方记录页读取分页。链接只存在于本次请求的内存中，不会保存。");
+  showBusy("正在验证链接", "正在通过官方记录页读取分页。若官方服务繁忙，会自动等待并重试，请保持页面打开。链接只存在于本次请求的内存中，不会保存。");
   try {
     const result = await api("/api/import/link", { method: "POST", body: JSON.stringify({ link }) });
     await finishImport(result);

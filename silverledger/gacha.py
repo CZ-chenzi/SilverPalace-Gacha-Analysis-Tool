@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -30,6 +31,12 @@ RECORD_PATH_PREFIX = "/c_zh/gacha"
 LIST_PATH = "/server/index.php/gacha/get_list"
 MAX_PAGES = 200
 MAX_RESPONSE_BYTES = 24 * 1024 * 1024
+# 链接导入没有 Windows 一键读取那样可以随时换新凭证的通道。官方返回 429 时
+# 只在短时间内自动等待重试，不能把已经很短的记录链接拖到必然过期。
+_RETRYABLE_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
+_RETRY_BACKOFF_SECONDS = (1.5, 3.0, 6.0, 10.0, 15.0)
+_RETRY_AFTER_LIMIT_SECONDS = 30.0
+_RETRY_TOTAL_WAIT_SECONDS = 40.0
 DEFAULT_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -89,6 +96,27 @@ def _error_for_result(result: str) -> GachaError:
         "官方记录页没有返回可用的登录状态，未写入任何数据。",
         REFRESH_HINT,
     ))
+
+
+def _retry_after_seconds(headers: Any) -> float | None:
+    """读取官方 429/503 的 Retry-After（秒），限制等待范围；无值或无法解析返回 None。"""
+    raw = None
+    if headers is not None:
+        try:
+            raw = headers.get("Retry-After")
+            if raw is None:
+                raw = headers.get("retry-after")
+        except (AttributeError, TypeError):
+            raw = None
+    if raw is None:
+        return None
+    try:
+        seconds = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(seconds):
+        return None
+    return max(1.0, min(_RETRY_AFTER_LIMIT_SECONDS, seconds))
 
 
 @dataclass(frozen=True)
@@ -504,6 +532,7 @@ class GachaClient:
         max_pages: int = MAX_PAGES,
         clock_ms: Callable[[], int] | None = None,
         ua: str = DEFAULT_UA,
+        sleep: Callable[[float], None] | None = None,
     ):
         self.host = host.lower()
         self.scheme = scheme.lower()
@@ -511,6 +540,7 @@ class GachaClient:
         self.max_pages = max_pages
         self.clock_ms = clock_ms or (lambda: int(time.time() * 1000))
         self.ua = ua
+        self.sleep = sleep if sleep is not None else time.sleep
         self.cookies = CookieJar()
         self.opener = build_opener(
             HTTPCookieProcessor(self.cookies), _SafeRedirect(self.host, self.scheme)
@@ -525,36 +555,54 @@ class GachaClient:
         }
         if headers:
             request_headers.update(headers)
-        request = Request(url, headers=request_headers, method="GET")
-        try:
-            with self.opener.open(request, timeout=self.timeout) as response:
-                body = response.read(MAX_RESPONSE_BYTES + 1)
-                if len(body) > MAX_RESPONSE_BYTES:
-                    raise GachaError("bad_response", "官方页面返回的内容过大，已停止读取。")
-                return body, response.geturl()
-        except GachaError:
-            raise
-        except HTTPError as error:
-            code = error.code
+        retries = len(_RETRY_BACKOFF_SECONDS)
+        waited = 0.0
+        for attempt in range(retries + 1):
+            request = Request(url, headers=request_headers, method="GET")
             try:
-                error.close()
-            except Exception:
-                pass
-            if code in (401, 403):
-                raise _refresh_error("官方记录服务拒绝了这次会话。") from None
-            if code == 429:
+                with self.opener.open(request, timeout=self.timeout) as response:
+                    body = response.read(MAX_RESPONSE_BYTES + 1)
+                    if len(body) > MAX_RESPONSE_BYTES:
+                        raise GachaError("bad_response", "官方页面返回的内容过大，已停止读取。")
+                    return body, response.geturl()
+            except GachaError:
+                raise
+            except HTTPError as error:
+                code = error.code
+                retry_after = _retry_after_seconds(error.headers)
+                try:
+                    error.close()
+                except Exception:
+                    pass
+                if code in _RETRYABLE_HTTP_STATUSES and attempt < retries:
+                    delay = retry_after if retry_after is not None else _RETRY_BACKOFF_SECONDS[attempt]
+                    remaining = _RETRY_TOTAL_WAIT_SECONDS - waited
+                    if remaining > 0:
+                        wait = min(delay, remaining)
+                        self.sleep(wait)
+                        waited += wait
+                        continue
+                if code in (401, 403):
+                    raise _refresh_error("官方记录服务拒绝了这次会话。") from None
+                if code == 429:
+                    raise GachaError(
+                        "network_busy",
+                        "官方记录服务请求较多，已自动重试仍被限流，本次未写入任何数据。",
+                        "请稍等几分钟，再重新进入游戏「破幕记录」获取一条新链接后重试；已录入的账簿不受影响。",
+                    ) from None
                 raise GachaError(
-                    "network_busy", "官方记录服务请求较多，请稍等片刻再试。", "本次未写入任何数据。"
+                    "network_error", "连接官方记录服务时遇到问题，本次未写入任何数据。",
+                    "请确认网络正常后重试。",
                 ) from None
-            raise GachaError(
-                "network_error", "连接官方记录服务时遇到问题，本次未写入任何数据。",
-                "请确认网络正常后重试。",
-            ) from None
-        except (URLError, TimeoutError, OSError):
-            raise GachaError(
-                "network_error", "没有成功连接到官方记录服务，本次未写入任何数据。",
-                "请检查网络或稍后再试；已录入的账簿不受影响。",
-            ) from None
+            except (URLError, TimeoutError, OSError):
+                raise GachaError(
+                    "network_error", "没有成功连接到官方记录服务，本次未写入任何数据。",
+                    "请检查网络或稍后再试；已录入的账簿不受影响。",
+                ) from None
+        raise GachaError(
+            "network_busy", "官方记录服务请求较多，已自动重试仍被限流，本次未写入任何数据。",
+            "请稍等几分钟，再重新进入游戏「破幕记录」获取一条新链接后重试；已录入的账簿不受影响。",
+        )
 
     def import_from_link(self, raw_link: str) -> Snapshot:
         link = validate_official_link(raw_link, self.host, self.scheme)
