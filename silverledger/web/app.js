@@ -438,7 +438,8 @@ function poolPanel(a) {
   } else {
     const b = activeBanner;
     const width = (n) => Math.min(100, Math.max(14, (Number(n) / hard) * 100)).toFixed(1);
-    const goldRows = a.gold_history.filter((g) => g.pool_type === active).map((g) => {
+    // 五星记录按出金时间从早到晚自下而上排列：最新一条紧接在当前进度下方，最早一条在最底部。
+    const goldRows = a.gold_history.filter((g) => g.pool_type === active).slice().reverse().map((g) => {
       const n = Number(g.pulls_used) || 0;
       return `<div class="pull-row">
         ${itemTile(g.item_name)}
