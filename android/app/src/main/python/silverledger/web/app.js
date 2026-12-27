@@ -60,6 +60,80 @@ const FIVE_STAR_COLLECTION = {
   ],
 };
 
+/* 五星动机的身份、主属性与简介。简介文字取自 graynote.cn「动机档案」（https://www.graynote.cn/motives/），版权归原权利人所有。 */
+const FIVE_STAR_MOTIVE_DETAILS = {
+  "午间梦之谜": {
+    "identity": "证人",
+    "mainStat": "提升绝技准备效率",
+    "description": "做了有关姐姐的梦。公爵叔叔说，是权力的美梦。伯爵阿姨说，是亲情的美梦。\n姐姐身旁有侍从，侍从挟持她的手臂；姐姐身上有披风，披风围困她的脖子。\n馨西亚号令玩具兵团，招募不会背叛的骑士，营救梦里的姐姐……这时梦醒了。原来姐姐是现实的入口。\n\n升格后\n参加了首次芭蕾演出的午宴。侯爵姑姑指导舞姿：别学你妈妈。男爵伯伯拿来新衣：多担待我们家。\n假装收下，多哄一下大人，馨西亚完美应对。提球、长棍面包！\n她带着伙伴逃走，去大世界，去敲响蓝紫色屋顶的房子的窗户。那里是梦的门扉。"
+  },
+  "小红帽之谜": {
+    "identity": "凶手",
+    "mainStat": "攻击力",
+    "description": "“她穿着一身红衣踏入森林，像在暗处突然燃起一团鲜艳的火。\n青草覆盖的小路明明暗暗，而她哼着歌，头也不回地大踏步向前。\n她不曾注意，在树丛深处，层叠交错的枝干背后，巨大的狼影在徘徊……长久地，长久地凝视着她的身影。”\n\n升格后\n“奶奶的嘴巴为什么这么大？\n她靠近床榻，有点犹豫地向老人伸出手。可是指尖触及的，不是干瘪松弛的肌肤，而是粗糙温热的兽毛。\n被褥被利爪勾破，衣物自接线处崩裂……有东西正粗暴地撕开名为祖母的伪装，露出真正的獠牙……”\n──你必须先拥有暴力，才能握紧王权。"
+  },
+  "小美人鱼之谜": {
+    "identity": "亡者",
+    "mainStat": "提升绝技准备效率",
+    "description": "“他下沉的时候，她恰从海底上浮，远远就瞥见他的身影──优雅，苍白，如同落入海底的月亮。\n几乎没有犹豫地，她环抱住他，把自己变成一艘没有帆的船，载着这个她全然陌生的人，朝岸边那一线微弱的灯火游去。\n此后的每一个夜晚，她都梦见了月光。”\n\n升格后\n“海浪般卷曲起伏的长发，将她裹入同样汹涌跌宕的命运。\n珊瑚与鲛绡，歌喉与鱼尾，她抛下一切浮上海面，只为了奔赴注定无望的爱情。\n最终珠泪散尽，匕首坠入深海，她的世界坍塌成一片即将消散的泡沫。”\n──这次，我会将泡沫重塑成人。"
+  },
+  "小飞侠之谜": {
+    "identity": "英雄",
+    "mainStat": "攻击力",
+    "description": "“宁静的夜晚，月光将一切都蒙上一层银白的薄纱。\n那个男孩正是在这样的氛围中出现的，带着柔光，带着秘密，带着她一直相信却从未亲眼目睹的一切奇迹。\n一起走吧，乘着今夜最清凉的微风，去往那个无忧无虑的梦幻之地……”\n\n升格后\n“牵住他的手时，她以为自己会坠落，结果是世界先掉了下去。\n屋顶变作灰蓝的方块，街道缩成一条棉线，风把她的睡裙吹成一面小小的帆……就像在星海里远航！\n到了，他放缓飞行的速度。就在正前方，她看到了这个世界上最瑰丽迷人的岛屿。”\n──继续飞吧，不要落地。"
+  },
+  "灰姑娘之谜": {
+    "identity": "护卫",
+    "mainStat": "攻击力",
+    "description": "“多实用的旧围裙！可以在柴火灶旁，可以在洗衣池边，也可以被言语与责令揉皱摊平。\n她永远穿着那身灰扑扑的旧围裙，直到它变成华丽的礼裙，在舞池里旋转，在他人眼中熠熠生辉……\n时间到了，一切都归于空寂，仿佛只是场飘忽的幻梦。”\n\n升格后\n“十二点的钟声不断地敲响着，像在她耳畔反复催促：快点，再快点，留给离开的时间不多了！\n来不及道别，她提起裙摆便从舞池离开，在华丽繁复的王宫里飞奔。\n转过长廊，踏过阶梯……最终脚下一绊，一只晶莹的鞋便替她的心留在这里，静候着王子将它温柔捧起。”\n──嗯，正适合童话的开篇。"
+  },
+  "爱与死之谜": {
+    "identity": "亡者",
+    "mainStat": "提升绝技准备效率",
+    "description": "那乌鸦说，一如既往，你须独自面对死亡。\n那坟墓唱，永不复还，请把一切献予现在。\n无名的墓碑坟冢空空，等候迟归之人──这是哪里？\n林中的女巫立下预言，白昼杀死黑夜──那是何时？\n而爱是种自私的三重伟大，以理智以心神──谁能区分？\n\n升格后\n衔来生，衔来死，衔来旧日的新衣。\n你所怀想的并不曾陨灭，只是蒙受过一场海变。\n一切均已消亡，向我俯下身来，天堂和地狱都予你自由。\n庄严的、肃穆的、悲哀的、\n古老的、丰沛的、无尽的，\n平原的塔如此追颂我们。\n我将闭上我世俗的双眼，从此不惧苹果，不畏洪水。"
+  },
+  "白雪公主之谜": {
+    "identity": "救星",
+    "mainStat": "提升绝技准备效率",
+    "description": "“魔镜啊魔镜，谁是这世界上最美的女人？盛装的皇后在等待，等待魔镜中一如既往显露出自己的脸庞……\n但她失望了。这一次，一个陌生的年轻女孩浮现在镜面，她的皮肤比雪更白，她的双眼比晨星更亮……\n烈焰，滔天的妒火从皇后心中一路烧灼到镜面，几乎要将女孩的面容悉数吞噬。”\n\n升格后\n“她最终还是接过了那个苹果。\n它是多么诱人啊，果皮鲜红、叶片完整，连轮廓都是完美对称的弧线……她甚至没有真正靠近，就已闻到了果味的甜香。\n吃下它吧，吞下这蓄谋已久的恶果，倒向那早已注定的宿命。”\n──果核中，还有另一层世界。"
+  },
+  "睡美人之谜": {
+    "identity": "证人",
+    "mainStat": "提升绝技准备效率",
+    "description": "“她降生于这座宫殿最华美的房间，柔软白净得像是陷在天鹅绒里的珍珠。\n就在那张小小的纱床前，仙女们依次俯身、赐福……\n第一位赐她绝世的美貌，第二位赐她空灵的歌喉，第三位却迟迟不肯开口，仿佛在等命运的露珠自尖端坠落。”\n\n升格后\n“今夜万物静谧，她于繁花缠绕间，沉入一场无法醒来的绮梦。\n梦里世事流转，十六年的光阴悉数交错，无数记忆与悲欢在此刻重叠，倒映出她的轮廓。\n故事仿佛又回到最初的起点，她诞生当日，祝福与诅咒同时落下的瞬间。”\n──如此重复性的命运……正是城市的缩影。"
+  },
+  "石中流火之谜": {
+    "identity": "凶手",
+    "mainStat": "暴击率",
+    "description": "伪装带来的压力、幸存下来的愧疚，以及走错一步的懊悔……被恨意灼烧的心，转为无言的石头。举起枪与剑，乘上报废的马儿，把不灭的躯体投入岩浆，忍受灼热和疼痛。\n石头中尚存知识的种子，山火后春草还会勃发。再多裂一道痕，光明从那里洒下。\n\n升格后\n在尚且温馨的夜谈中，她想像过自己的可能性：学生，甚至科学家；投身于理论，或凭借想像畅游。遇见心上人，或交到很多朋友；度过平凡的每一日，或是构建伟大？\n流火掠过石头地，灰烬成为芽苗的养料。下一个春天，未来会破土而出，唯有龟裂的大地，承载过去的影子。"
+  },
+  "秩序与罚之谜": {
+    "identity": "英雄",
+    "mainStat": "谐振暴击",
+    "description": "第一道命令是，找到警队中的不法之徒。课本上的规矩变为现实时总会扭曲，而嗅觉敏锐的搭档，也无法辨别说谎之人。\n偷懒的警员是心怀不轨？离开的警员又带走了什么证据？复杂的交锋软化秩序的边界，像雨水模糊城市。\n但他的意志仍在坚持。在尚能掌握的方寸间，他会维护不可撼动的秩序。\n\n升格后\n雨滴打湿他的制服，线索牵动他的思绪。\n不法份子接受审判，内部敌人被揪出队伍。在风云翻覆的大局中，他也曾产生过迷惘。执秩序之刃劈开泥泞，破局关键始终在他手中，唯那股不可阻挡的执着而已。\n握紧正义的扳机，将一切罪恶终结在这雨夜吧。不必等待天晴。"
+  },
+  "血洗礼之谜": {
+    "identity": "救星",
+    "mainStat": "攻击力",
+    "description": "绯落拉家族成员的裙装颜色有层级之分。儿童是白色，少女是粉色，成年则是红色。\n仅有核心成员才会知道的秘密是：红色的背面还有黑色。黑色代表罪孽，是干涸血液的颜色。\n为那一天，红蔷薇受洗、整备。\n\n升格后\n她曾在雨夜的街角长久静候，也曾在满地狼藉中优雅地擦净指尖……现在，她从容地站在舞厅璀璨的灯光里，浅笑着邀你共舞。\n旋转吧，盛放吧，把千万个明天都抛却吧……至少今夜，我们还有这一支舞。"
+  },
+  "镜中你我之谜": {
+    "identity": "英雄",
+    "mainStat": "攻击力",
+    "description": "侦探与血亲的配合可谓天衣无缝，用眼神与手势交换情报，跷课、冒险、侦探游戏。\n原以为用血缘牵起的信任能够永远持续，直到某日只能在镜中见到对方的面貌。\n镜子的这头与那头，互为助手、互为侦探、互为因果。\n\n升格后\n搭档的位置就此悬置，身旁却处处留有痕迹：涩味的茶、双人合影、镜中的面貌。\n思维深处的碎片熠熠生辉，对称的话语如信标一般闪烁。是啊，你当然还未逝去。\n命运的此方与彼方：一问一答，一生一死，一明一暗。"
+  },
+  "隐密齿轮之谜": {
+    "identity": "护卫",
+    "mainStat": "破势伤害",
+    "description": "图纸益发精密，要求益发严格。每一次转动都分毫不差，每一次咬合都严丝合缝。必须成为天才，为那远大前程。\n一阵风吹乱树梢，推开了窗，越过围墙，奔向广阔的无序。\n她的心怦然跳动：“如果齿轮偏离，最终会去向何处？”\n\n升格后\n白色将来路与前路一同覆去，茫然与萌芽一起在少女心中生根：落下的雪会飘往哪一片天空，无依的雀会筑巢于哪一棵树？在严寒中前行的人啊，该如何去往下一个春天？"
+  },
+  "骑士精神之谜": {
+    "identity": "护卫",
+    "mainStat": "生命值",
+    "description": "史诗中流传的骑士精神渐渐淡薄，飞艇事件后的骑士名望也遭受怀疑。\n拯救弱小者，那会对谁不公？忠诚于贵族，那人民又如何？那位兔耳朵的骑士，处理目之所及之处的险情，解决臂膀能挡住的危机，做出不违背本心之事。\n心性单纯……竟然也是优势。身居高位的少女说：让她成为骑士精神的代表吧，直到我们再度相信诚实、善良、勇敢的美德。\n\n升格后\n罪孽、恋情、荣耀……不不，是苹果、草莓、金雀花！它们原本是什么就是什么，兔子骑士可不会辨别隐喻。\n但若只身投入王室的漩涡，她恐怕无法识别阴谋的暗流。身为潮汐骑士中最纯净的水滴，她还需要更多指点。\n头顶礼帽的引领者，向她讲出四叶草的含意后，她开始产生好奇：那些常见事物背后的故事。"
+  }
+};
+
 const state = {
   boot: null,
   selected: "",
@@ -78,6 +152,7 @@ const state = {
   mobileAccess: null,
   mobileAccessError: null,
   newsPreview: null,
+  motivePreview: null,
   analysisOpen: false,
   captureAvailable: Boolean(window.PomuNative
     && typeof window.PomuNative.captureState === "function"
@@ -92,6 +167,7 @@ let clipboardInFlight = false;
 let capturePollInFlight = false;
 let captureRenderKey = "";
 let newsLightboxReturnFocus = null;
+let motiveLightboxReturnFocus = null;
 const DIRECT_CONSENT_KEY = "silver-ledger-direct-consent-v1";
 
 function freshHistory() {
@@ -254,7 +330,6 @@ function fiveStarView() {
   ];
   const catalog = categories.some((category) => category.key === state.catalogTab) ? state.catalogTab : "characters";
   const activeCategory = categories.find((category) => category.key === catalog) || categories[0];
-  const total = categories.reduce((sum, category) => sum + category.names.length, 0);
   const tabs = categories.map((category) => {
     const selected = category.key === catalog;
     return `<button type="button" role="tab" id="catalog-tab-${category.key}" class="catalog-tab${selected ? " active" : ""}" aria-selected="${selected}" aria-controls="catalog-panel-${category.key}" data-action="catalog-tab" data-catalog-tab="${category.key}">${icon(category.iconName)}<span>${category.label}</span><span class="catalog-tab-count">${category.names.length}</span></button>`;
@@ -264,21 +339,88 @@ function fiveStarView() {
     const media = art
       ? `<img src="${esc(art)}" alt="${esc(name)} · 五星${activeCategory.kind}" loading="lazy" decoding="async">`
       : `<span class="catalog-fallback" aria-hidden="true">${esc(Array.from(String(name || "").trim())[0] || "星")}</span>`;
+    const detail = catalog === "weapons" && FIVE_STAR_MOTIVE_DETAILS[name];
     return `<figure class="catalog-card catalog-card--${catalog}">
-      <div class="catalog-art">${media}</div>
+      <div class="catalog-art">${media}${detail ? `<span class="catalog-card-hint" aria-hidden="true">${icon("expand")}<span>查看简介</span></span>` : ""}</div>
       <figcaption class="catalog-caption"><span class="catalog-index" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><h2 class="catalog-name">${esc(name)}</h2></figcaption>
+      ${detail ? `<button type="button" class="catalog-card-hit" data-action="open-motive" data-motive="${esc(name)}" aria-label="查看${esc(name)}的图片和简介" aria-haspopup="dialog"></button>` : ""}
     </figure>`;
   }).join("");
   return `<div class="catalog-view">
     <div class="page-head catalog-page-head">
       <div><span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1></div>
-      <div class="catalog-total" aria-label="共收录 ${total} 幅五星立绘"><strong>${total}</strong><span>幅五星立绘</span></div>
     </div>
     <div class="catalog-tabs" role="tablist" aria-label="五星分类">${tabs}</div>
     <section class="catalog-panel" id="catalog-panel-${catalog}" role="tabpanel" aria-labelledby="catalog-tab-${catalog}" tabindex="0">
       <div class="catalog-grid">${cards}</div>
     </section>
   </div>`;
+}
+
+function motiveStoryHtml(description) {
+  return String(description || "").split("\n\n").map((block) => {
+    const lines = block.split("\n");
+    let heading = "";
+    if (lines[0] === "升格后") {
+      heading = '<h4 class="motive-detail-awakened">升格后</h4>';
+      lines.shift();
+    }
+    return `${heading}<p class="motive-detail-text">${lines.map(esc).join("<br>")}</p>`;
+  }).join("");
+}
+
+function openMotiveDetail(name) {
+  const detail = FIVE_STAR_MOTIVE_DETAILS[name];
+  const root = document.getElementById("overlay-root");
+  if (!detail || !root || state.busy || state.newsPreview !== null || state.analysisOpen) return;
+  const art = artUrl(name);
+  const media = art
+    ? `<img src="${esc(art)}" alt="${esc(name)} · 五星动机大图" loading="eager" decoding="async">`
+    : `<span class="motive-detail-fallback" aria-hidden="true">${esc(Array.from(String(name || "").trim())[0] || "星")}</span>`;
+  motiveLightboxReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  state.motivePreview = name;
+  root.innerHTML = `<div class="motive-lightbox">
+    <div class="motive-lightbox-backdrop" data-action="close-motive-detail" aria-hidden="true"></div>
+    <section class="motive-detail" role="dialog" aria-modal="true" aria-labelledby="motive-detail-title">
+      <header class="motive-detail-bar">
+        <div class="motive-detail-heading">
+          <span class="motive-detail-kicker">${icon("star")}<span>五星动机</span></span>
+          <h2 id="motive-detail-title">${esc(name)}</h2>
+          <div class="motive-detail-meta">
+            <span class="motive-detail-chip"><b>身份</b>${esc(detail.identity)}</span>
+            <span class="motive-detail-chip"><b>主属性</b>${esc(detail.mainStat)}</span>
+          </div>
+        </div>
+        <button type="button" class="motive-detail-close" data-action="close-motive-detail" aria-label="关闭动机简介" title="关闭（Esc）">${icon("close")}</button>
+      </header>
+      <div class="motive-detail-scroll">
+        <figure class="motive-detail-art">${media}</figure>
+        <div class="motive-detail-story">
+          <h3 class="motive-detail-story-title">动机简介</h3>
+          ${motiveStoryHtml(detail.description)}
+          <p class="motive-detail-source">简介来源：<a href="https://www.graynote.cn/motives/" target="_blank" rel="noopener noreferrer">graynote.cn</a></p>
+        </div>
+      </div>
+    </section>
+  </div>`;
+  document.body.classList.add("motive-lightbox-open");
+  const app = document.getElementById("app");
+  if (app) app.inert = true;
+  const closeButton = root.querySelector(".motive-detail-close");
+  if (closeButton) closeButton.focus({ preventScroll: true });
+}
+
+function closeMotiveDetail(restoreFocus = true) {
+  if (state.motivePreview === null) return;
+  state.motivePreview = null;
+  const root = document.getElementById("overlay-root");
+  if (root) root.innerHTML = "";
+  document.body.classList.remove("motive-lightbox-open");
+  const app = document.getElementById("app");
+  if (app) app.inert = false;
+  const previous = motiveLightboxReturnFocus;
+  motiveLightboxReturnFocus = null;
+  if (restoreFocus && previous && document.contains(previous)) previous.focus({ preventScroll: true });
 }
 
 function openNewsImage(index) {
@@ -1821,6 +1963,7 @@ function exportCurrent(format) {
 function goView(view) {
   if (!["overview", "history", "catalog", "import", "news", "about"].includes(view)) return;
   if (view === "history" && !state.boot?.selected_account) view = "overview";
+  if (state.motivePreview !== null) closeMotiveDetail(false);
   if (state.newsPreview !== null) closeNewsLightbox(false);
   if (state.analysisOpen) closeAnalysisSheet(false);
   historyRequestSeq += 1;
@@ -1896,6 +2039,12 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (action === "close-news-image") { closeNewsLightbox(); return; }
+  if (action === "open-motive") {
+    if (state.view !== "catalog" || state.catalogTab !== "weapons") return;
+    openMotiveDetail(target.dataset.motive || "");
+    return;
+  }
+  if (action === "close-motive-detail") { closeMotiveDetail(); return; }
   if (action === "generate-analysis") { openAnalysisSheet(); return; }
   if (action === "close-analysis-sheet") { closeAnalysisSheet(); return; }
   if (action === "download-analysis-image") { downloadAnalysisImage(); return; }
@@ -1961,10 +2110,11 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (state.newsPreview === null && !state.analysisOpen) return;
+  if (state.newsPreview === null && state.motivePreview === null && !state.analysisOpen) return;
   if (event.key === "Escape") {
     event.preventDefault();
     if (state.newsPreview !== null) closeNewsLightbox();
+    else if (state.motivePreview !== null) closeMotiveDetail();
     else closeAnalysisSheet();
     return;
   }

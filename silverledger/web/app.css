@@ -790,9 +790,6 @@ body.analysis-sheet-open { overflow: hidden; }
 
 /* ---------- 五星图鉴 ---------- */
 .catalog-page-head .section-label { color: #d7ba7b; font-size: 12.5px; letter-spacing: 0.06em; }
-.catalog-total { display: flex; flex: none; align-items: baseline; gap: 8px; margin-left: auto; padding: 9px 16px 11px; color: #d5bd8d; white-space: nowrap; background: linear-gradient(135deg, rgba(236, 187, 80, 0.15), rgba(236, 187, 80, 0.035)); border: 1px solid rgba(236, 187, 80, 0.23); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
-.catalog-total strong { color: var(--gold-bright); font-size: 30px; font-weight: 900; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; text-shadow: 0 5px 16px rgba(236, 187, 80, 0.12); }
-.catalog-total span { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
 .catalog-tabs { display: inline-flex; gap: 5px; max-width: 100%; margin: 0 0 16px; padding: 4px; background: rgba(17, 12, 9, 0.64); border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02); }
 .catalog-tab { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 19px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 9px; font-size: 14px; font-weight: 800; cursor: pointer; transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
 .catalog-tab:hover { color: var(--text); background: rgba(255, 235, 196, 0.055); }
@@ -818,8 +815,6 @@ body.analysis-sheet-open { overflow: hidden; }
   .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
 }
 @media (max-width: 780px) {
-  .catalog-total { padding: 7px 13px 9px; }
-  .catalog-total strong { font-size: 26px; }
   .catalog-grid { gap: 13px; }
   .catalog-caption { gap: 8px; min-height: 48px; padding: 10px 11px 11px; }
   .catalog-name { font-size: 14px; }
@@ -827,9 +822,6 @@ body.analysis-sheet-open { overflow: hidden; }
 @media (max-width: 560px) {
   .catalog-page-head { margin-bottom: 15px; }
   .catalog-page-head .section-label { font-size: 11.5px; }
-  .catalog-total { padding: 6px 12px 8px; border-radius: 10px; }
-  .catalog-total strong { font-size: 24px; }
-  .catalog-total span { font-size: 11.5px; }
   .catalog-tabs { display: flex; width: 100%; margin-bottom: 13px; }
   .catalog-tab { flex: 1; min-height: 39px; padding: 7px 12px; font-size: 13.5px; }
   .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
@@ -846,4 +838,63 @@ body.analysis-sheet-open { overflow: hidden; }
   .is-mobile .main-nav { gap: 2px; }
   .main-nav .nav-item { font-size: 11px; letter-spacing: -0.02em; }
   .is-mobile .nav-item { font-size: 11px; }
+}
+
+/* ---------- 五星动机简介 ---------- */
+.catalog-card--weapons { cursor: pointer; }
+.catalog-card-hint { position: absolute; top: 10px; right: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; color: #f7e8cf; background: rgba(18, 13, 9, 0.74); border: 1px solid rgba(255, 225, 167, 0.26); border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-size: 11.5px; font-weight: 700; line-height: 1.35; letter-spacing: 0.01em; pointer-events: none; backdrop-filter: blur(8px); transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+.catalog-card-hint svg { width: 13px; height: 13px; }
+.catalog-card--weapons:hover .catalog-card-hint { color: #2b1c09; background: rgba(246, 203, 114, 0.94); border-color: rgba(255, 230, 167, 0.8); }
+.catalog-card-hit { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; padding: 0; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
+.catalog-card-hit:focus-visible { outline: 2px solid rgba(236, 187, 80, 0.86); outline-offset: -3px; }
+body.motive-lightbox-open { overflow: hidden; }
+.motive-lightbox { position: fixed; inset: 0; z-index: 125; display: flex; align-items: center; justify-content: center; padding: 24px; animation: lightbox-in 0.18s ease-out; }
+.motive-lightbox-backdrop { position: absolute; inset: 0; background: rgba(8, 6, 4, 0.86); backdrop-filter: blur(12px); cursor: pointer; }
+.motive-detail { position: relative; z-index: 1; display: flex; flex-direction: column; width: min(1040px, 100%); max-height: calc(100vh - 48px); min-height: 0; overflow: hidden; background: radial-gradient(660px 240px at 0% 0%, rgba(236, 187, 80, 0.14), transparent 68%), linear-gradient(150deg, #2c2118 0%, #1e1712 66%, #1a130f 100%); border: 1px solid rgba(236, 187, 80, 0.27); border-radius: 20px; box-shadow: 0 32px 110px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.045); animation: motive-detail-in 0.2s ease-out; }
+.motive-detail-bar { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 26px 18px; background: linear-gradient(180deg, rgba(255, 220, 150, 0.04), transparent); border-bottom: 1px solid rgba(255, 232, 199, 0.09); }
+.motive-detail-heading { min-width: 0; }
+.motive-detail-kicker { display: inline-flex; align-items: center; gap: 7px; color: #d7ba7b; font-size: 11.5px; font-weight: 800; line-height: 1.5; letter-spacing: 0.08em; }
+.motive-detail-kicker svg { width: 14px; height: 14px; fill: currentColor; }
+.motive-detail-heading h2 { margin: 4px 0 0; color: #fff2dd; font-size: 28px; font-weight: 900; line-height: 1.3; letter-spacing: 0.01em; }
+.motive-detail-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.motive-detail-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; color: #ead6b3; background: rgba(236, 187, 80, 0.075); border: 1px solid rgba(236, 187, 80, 0.19); border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.65; }
+.motive-detail-chip b { color: #b99b63; font-weight: 600; }
+.motive-detail-close { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; color: #f4e4ce; background: rgba(255, 239, 209, 0.055); border: 1px solid rgba(255, 224, 171, 0.2); border-radius: 9px; transition: background 0.15s ease, border-color 0.15s ease; }
+.motive-detail-close:hover { background: rgba(255, 239, 209, 0.12); border-color: rgba(255, 224, 171, 0.4); }
+.motive-detail-close svg { width: 19px; height: 19px; }
+.motive-detail-scroll { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); align-items: start; gap: 28px; min-height: 0; padding: 24px 26px 28px; overflow: auto; overscroll-behavior: contain; }
+.motive-detail-art { margin: 0; overflow: hidden; background: #120e0b; border: 1px solid rgba(255, 232, 199, 0.14); border-radius: 13px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25); }
+.motive-detail-art img { display: block; width: 100%; height: auto; }
+.motive-detail-fallback { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; color: #f4e5ce; background: linear-gradient(135deg, #785128, #c99442); font-size: 54px; font-weight: 900; }
+.motive-detail-story { min-width: 0; padding-top: 2px; }
+.motive-detail-story-title { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; color: #e8c77c; font-size: 13px; font-weight: 800; line-height: 1.5; letter-spacing: 0.08em; }
+.motive-detail-story-title::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(236, 187, 80, 0.32), transparent); }
+.motive-detail-awakened { display: inline-flex; align-items: center; margin: 18px 0 7px; padding: 2px 9px; color: #f1d497; background: rgba(236, 187, 80, 0.07); border: 1px solid rgba(236, 187, 80, 0.2); border-radius: 5px; font-size: 11.5px; font-weight: 800; line-height: 1.6; letter-spacing: 0.08em; }
+.motive-detail-text { margin: 0; color: #d4c3ad; font-size: 14px; line-height: 1.95; letter-spacing: 0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.motive-detail-story > .motive-detail-text:first-of-type { color: #eadfce; }
+.motive-detail-source { margin: 20px 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 232, 199, 0.08); color: #8f7e68; font-size: 11.5px; line-height: 1.7; }
+.motive-detail-source a { color: #caa45d; text-decoration: underline; text-underline-offset: 2px; }
+.motive-detail-source a:hover { color: #f6cf78; }
+@keyframes motive-detail-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px) {
+  .motive-lightbox { padding: 12px; }
+  .motive-detail { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); border-radius: 16px; }
+  .motive-detail-bar { gap: 10px; padding: 16px 17px 14px; }
+  .motive-detail-kicker { font-size: 11px; }
+  .motive-detail-heading h2 { font-size: 24px; }
+  .motive-detail-meta { margin-top: 8px; }
+  .motive-detail-close { width: 34px; height: 34px; }
+  .motive-detail-scroll { grid-template-columns: minmax(0, 1fr); gap: 17px; padding: 17px 17px 20px; }
+  .motive-detail-story { padding-top: 0; }
+  .motive-detail-story-title { margin-bottom: 10px; }
+  .motive-detail-awakened { margin-top: 15px; }
+  .motive-detail-text { font-size: 13.5px; line-height: 1.9; }
+}
+@media (max-width: 360px) {
+  .catalog-card-hint { top: 7px; right: 7px; gap: 4px; padding: 4px 7px; font-size: 10.5px; }
+  .motive-lightbox { padding: 8px; }
+  .motive-detail { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .motive-detail-bar { padding: 14px 14px 12px; }
+  .motive-detail-heading h2 { font-size: 22px; }
+  .motive-detail-scroll { padding: 14px 14px 18px; }
 }

@@ -153,10 +153,12 @@ class FiveStarCatalogTests(unittest.TestCase):
                     self.assertNotIn(phrase, view)
                 self.assertNotIn("catalog-note", view)
                 self.assertIn('<span class="section-label">白银之城 · 五星档案</span><h1>五星图鉴</h1></div>', view)
-                self.assertIn('class="catalog-total"', view)
+                self.assertNotIn("catalog-total", view)
+                self.assertNotIn("幅五星立绘", view)
                 stylesheet = (web_root / "app.css").read_text(encoding="utf-8")
                 self.assertNotIn("catalog-note", stylesheet)
                 self.assertNotIn(".catalog-page-head p", stylesheet)
+                self.assertNotIn("catalog-total", stylesheet)
 
 
 if __name__ == "__main__":
