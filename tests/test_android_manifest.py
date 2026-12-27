@@ -1,6 +1,7 @@
 import re
 import unittest
 import xml.etree.ElementTree as ET
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +39,9 @@ class AndroidVpnManifestTests(unittest.TestCase):
         gradle = (ROOT / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
         name = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
         code = int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
-        self.assertGreaterEqual(code, 6)
+        self.assertRegex(name, r"^\d{2}-\d{4}$")
+        datetime.strptime(name, "%y-%m%d")  # 日期号必须是真实日期（YY-MMDD）。
+        self.assertGreaterEqual(code, 20)
         for relative in (
             Path("silverledger") / "__init__.py",
             Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "__init__.py",
