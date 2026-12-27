@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __edition__, __version__
+from . import __edition__, __game_version__, __version__
 from .analytics import DEFAULT_RULES, LEVEL_LABEL, build_analysis, build_rules, filtered_gold_history, to_csv
 from .art import art_manifest
 from .cache import (
@@ -130,6 +130,7 @@ class LedgerService:
             selected = next((a for a in accounts if a["account_key"] == selected_key), None)
             return {
                 "version": __version__,
+                "game_version": __game_version__,
                 "edition": __edition__,
                 "accounts": accounts,
                 "selected_account": selected,

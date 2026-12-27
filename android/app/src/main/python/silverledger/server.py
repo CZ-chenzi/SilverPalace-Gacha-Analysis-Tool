@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from . import __edition__, __version__
+from . import __edition__, __game_version__, __version__
 from .art import resolve_art_request
 from .cache import CacheNotFound
 from .clipboard import ClipboardError
@@ -452,7 +452,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, file_path.read_bytes(), content_type)
                 return
             if method == "GET" and path == "/api/health":
-                self._json(200, {"ok": True, "app": "silver-ledger", "version": __version__, "edition": __edition__})
+                self._json(200, {"ok": True, "app": "silver-ledger", "version": __version__, "game_version": __game_version__, "edition": __edition__})
                 return
             if method == "GET" and path == "/api/bootstrap":
                 account = (query.get("account") or [""])[0]

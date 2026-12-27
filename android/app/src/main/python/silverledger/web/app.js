@@ -245,13 +245,18 @@ function render() {
 }
 
 /* ---------- 游戏资讯与关于 ---------- */
+function gameVersionLabel() {
+  const boot = state.boot || {};
+  return [boot.game_version || "", boot.edition || ""].filter(Boolean).join(" ");
+}
+
 function versionLabel() {
   const boot = state.boot || {};
   return [boot.version || "", boot.edition || ""].filter(Boolean).join(" ");
 }
 
 function newsView() {
-  const version = versionLabel();
+  const version = gameVersionLabel();
   const cards = NEWS_ITEMS.map((item, index) => `<article class="news-card">
       <header class="news-card-head">
         <div class="news-card-heading">
@@ -275,7 +280,7 @@ function newsView() {
 }
 
 function aboutView() {
-  const version = state.boot?.version || "";
+  const version = state.boot?.game_version || "";
   const edition = state.boot?.edition || "";
   return `<div class="about-view">
     <div class="page-head about-page-head">

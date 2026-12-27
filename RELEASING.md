@@ -7,6 +7,7 @@
 以下位置必须使用同一个日期号：
 
 - `silverledger/__init__.py` 与 `android/app/src/main/python/silverledger/__init__.py` 的 `__version__`。
+- `__game_version__` 是《白银之城》的游戏版本号（当前为 `1.0`），展示在软件内「版本号」和「当前版本」处；它不随软件发布日期变化。软件日期号只用于发布物、程序元数据和导出图页脚，不要与游戏版本混用。
 - `android/app/build.gradle` 的 `versionName`；同时把仅供 Android 系统的 `versionCode` 加 1，用于覆盖安装并保留账簿。它不是对外版本号。
 - `packaging/windows/version_info.txt`：`ProductVersion` 写日期号；`FileVersion` 与两组数字元组写对应日期（`26-1227` → `26.12.27.0` / `(26, 12, 27, 0)`）。Windows 要求数字格式，所以这里保留数字映射。
 - `README.md` 的当前版本与下载文件名；在 `docs/releases/` 新增 `YY-MMDD.md`，作为 GitHub Release 正文。

@@ -12,7 +12,7 @@
 - **Android 7.0 及以上**：[PomuObserver-26-1227-android.apk](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/PomuObserver-26-1227-android.apk)，可独立使用，可从旧版直接覆盖安装。
 - [SHA-256 校验](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/SHA256SUMS.txt) · [更新说明](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases)
 
-当前版本：**26-1227**。小更新使用日期号（上次 **26-1226** → 本次 **26-1227**），不再递增 1.0、1.1。
+当前版本：**26-1227**。小更新使用日期号（上次 **26-1226** → 本次 **26-1227**），不再递增 1.0、1.1。这是软件的发布日期版本；软件内「版本号」显示的是《白银之城》的游戏版本 **1.0 焚尽灰姑娘**。
 
 ## 本版亮点
 
