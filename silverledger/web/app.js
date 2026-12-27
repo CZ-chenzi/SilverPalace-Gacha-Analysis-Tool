@@ -50,7 +50,7 @@ const NEWS_ITEMS = [
   },
 ];
 
-/* 五星图鉴。资源文件名没有物品类型，按游戏内名称分为五星角色与五星武器（动机）。 */
+/* 五星图鉴。资源文件名没有物品类型，按游戏内名称分为五星角色与五星动机。 */
 const FIVE_STAR_COLLECTION = {
   characters: ["库拉蒂", "摩戈", "汀思黎", "灰姑娘", "红蔷薇", "雷可司", "馨西亚二世"],
   weapons: [
@@ -250,7 +250,7 @@ function aboutView() {
 function fiveStarView() {
   const categories = [
     { key: "characters", label: "角色", kind: "角色", iconName: "role", names: FIVE_STAR_COLLECTION.characters },
-    { key: "weapons", label: "武器", kind: "武器", iconName: "star", names: FIVE_STAR_COLLECTION.weapons },
+    { key: "weapons", label: "动机", kind: "动机", iconName: "star", names: FIVE_STAR_COLLECTION.weapons },
   ];
   const catalog = categories.some((category) => category.key === state.catalogTab) ? state.catalogTab : "characters";
   const activeCategory = categories.find((category) => category.key === catalog) || categories[0];

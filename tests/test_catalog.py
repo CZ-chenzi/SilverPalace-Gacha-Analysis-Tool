@@ -92,7 +92,7 @@ class FiveStarCatalogTests(unittest.TestCase):
                 view_at = script.index("function fiveStarView()")
                 view = script[view_at : script.index("function openNewsImage(", view_at)]
                 self.assertIn('key: "characters", label: "角色", kind: "角色", iconName: "role"', view)
-                self.assertIn('key: "weapons", label: "武器", kind: "武器", iconName: "star"', view)
+                self.assertIn('key: "weapons", label: "动机", kind: "动机", iconName: "star"', view)
                 self.assertIn('role="tab"', view)
                 self.assertIn('role="tablist"', view)
                 self.assertIn('role="tabpanel"', view)
@@ -103,7 +103,8 @@ class FiveStarCatalogTests(unittest.TestCase):
                 self.assertIn('class="catalog-tab-count"', view)
                 self.assertIn('alt="${esc(name)} · 五星${activeCategory.kind}"', view)
                 self.assertIn('kind: "角色"', view)
-                self.assertIn('kind: "武器"', view)
+                self.assertIn('kind: "动机"', view)
+                self.assertNotIn("武器", view)
                 self.assertIn("五星图鉴", script)
                 action_at = script.index('if (action === "catalog-tab") {')
                 action = script[action_at : action_at + 650]
