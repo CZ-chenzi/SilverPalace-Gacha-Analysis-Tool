@@ -35,5 +35,5 @@ gradle assembleRelease
 ## 发布 GitHub Release
 
 1. 在 `release/` 放入两个安装包，并生成 `SHA256SUMS.txt`（每行 `<小写 SHA-256>  <文件名>`）；不要上传测试账簿、`data/`、签名文件或构建中间产物。
-2. 提交代码并给提交打同名标签，例如 `26-1227`。GitHub Release 以该日期号为标题前缀，正文用 `docs/releases/` 中对应的 Markdown。
+2. 提交代码并给提交打同名标签，例如 `26-1227`。GitHub Release 标题使用中性格式 `破幕观测站 YY-MMDD`，不添加宣传短句；正文用 `docs/releases/` 中对应的 Markdown。
 3. 上传两个安装包与 `SHA256SUMS.txt`，确认它们全部挂在该 Release 下再公开。README 的下载链接指向 `releases/latest/download/`，发布新 Release 后才会指向新文件。
