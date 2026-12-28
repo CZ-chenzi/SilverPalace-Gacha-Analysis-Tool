@@ -24,6 +24,7 @@ from .db import Database, now_local
 from .direct import capture_direct, direct_status as read_direct_status
 from .gacha import GachaClient, GachaError, normalize_official_link_input, official_link_timestamp
 from .transfer import import_fingerprint, parse_import_file
+from .update import UpdateChecker
 
 
 class SettingsError(ValueError):
@@ -68,6 +69,7 @@ class LedgerService:
         clipboard_reader: Callable[[], str | None] | None = None,
         direct_status_reader: Callable[[], dict[str, Any]] | None = None,
         direct_importer: Callable[[], Any] | None = None,
+        update_checker: UpdateChecker | None = None,
     ):
         self.db = db
         self.client_factory = client_factory or (lambda: GachaClient())
@@ -76,6 +78,7 @@ class LedgerService:
         self.clipboard_reader = clipboard_reader or read_clipboard_html
         self.direct_status_reader = direct_status_reader or read_direct_status
         self.direct_importer = direct_importer or capture_direct
+        self.update_checker = update_checker or UpdateChecker(db)
         self.lock = threading.RLock()
 
     # ---------- 读取 ----------
@@ -140,6 +143,7 @@ class LedgerService:
                 "direct": self.direct_status_reader() if include_cache else None,
                 "default_rules": DEFAULT_RULES,
                 "art": art_manifest(),
+                "update": self.update_checker.status(),
             }
 
     # ---------- 同步 ----------
@@ -455,3 +459,15 @@ class LedgerService:
                 else:
                     raise SettingsError("缓存路径格式不正确。")
         return {"ok": True, "message": "缓存路径已保存。"}
+
+    # ---------- 更新提醒 ----------
+    def check_updates(self, manual: bool = False) -> dict[str, Any]:
+        if not isinstance(manual, bool):
+            raise SettingsError("更新检查参数格式不正确。")
+        return self.update_checker.check(manual=manual)
+
+    def save_update_settings(self, payload: Any) -> dict[str, Any]:
+        if not isinstance(payload, dict) or not isinstance(payload.get("auto_check"), bool):
+            raise SettingsError("自动检查更新的设置格式不正确。")
+        self.update_checker.set_auto_check(payload["auto_check"])
+        return self.update_checker.status()

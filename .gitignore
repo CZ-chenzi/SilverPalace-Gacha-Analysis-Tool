@@ -25,5 +25,7 @@ android/.gradle/
 android/build/
 android/app/build/
 
-# Local release builds; publish these as GitHub Release assets instead
-release/
+# Local installers; publish them as GitHub Release assets instead.
+# Keep the small update manifest in the repository for clients to fetch.
+release/*
+!release/update.json

@@ -46,7 +46,9 @@ PAGE_PATHS = {"/", "/index.html", "/m", "/m/", "/m/index.html"}
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
 MOBILE_COOKIE = "pomu_mobile_session"
 MOBILE_GET = {"/api/health", "/api/bootstrap", "/api/records", "/api/export"}
-MOBILE_POST = {"/api/import/link", "/api/import/file"}
+UPDATE_POST = {"/api/update/check", "/api/update/settings"}
+# Android 独立 App 可以使用更新检查；同一组地址对局域网手机仍会被拒绝。
+MOBILE_POST = {"/api/import/link", "/api/import/file", *UPDATE_POST}
 # 4M 字符的最坏情况 JSON 编码（逐字符 \uXXXX）约为 24MB，另留少量 JSON 外壳空间。
 # 解出的文本由 transfer 层限制为 4M 字符、10 万行；请求体上限只防呆，不代替内容校验。
 MAX_BODY_BYTES = 26 * 1024 * 1024
@@ -391,6 +393,16 @@ class Handler(BaseHTTPRequestHandler):
                     page = EMBEDDED_SESSION_REQUIRED if embedded_request else MOBILE_SESSION_REQUIRED
                     self._send(401, page, "text/html; charset=utf-8")
                 return
+            if not embedded_request and path in UPDATE_POST:
+                if method == "POST":
+                    self._discard_unread_body()
+                self._error(
+                    403,
+                    "desktop_only",
+                    "更新检查只能在电脑端或 Android 独立版使用。",
+                    "请回到电脑上的破幕观测站或打开 Android App 的「关于」页。",
+                )
+                return
             if method == "GET" and path in {"/", "/index.html"}:
                 self._send(302, b"", "text/plain; charset=utf-8", {"Location": "/m"})
                 return
@@ -496,6 +508,12 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._body()
                 if path == "/api/mobile/rotate":
                     self._json(200, {"ok": True, **self.server.rotate_mobile_access()})
+                    return
+                if path == "/api/update/check":
+                    self._json(200, {"ok": True, "update": service.check_updates(body.get("manual", False))})
+                    return
+                if path == "/api/update/settings":
+                    self._json(200, {"ok": True, "update": service.save_update_settings(body)})
                     return
                 if path == "/api/import/direct":
                     result = service.import_direct()

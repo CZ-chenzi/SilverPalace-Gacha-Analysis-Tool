@@ -38,6 +38,29 @@ def sample_rows():
     ]
 
 
+def limited_cycle_rows():
+    """两类限时池交错放入常驻五星，并刻意留下未完成的当前周期。"""
+    return [
+        pull(1, 0, name="C1"),
+        pull(2, 3, name="C常驻1"),
+        pull(3, 0, name="C3"),
+        pull(4, 4, name="C限定1"),
+        pull(5, 3, name="C常驻2"),
+        pull(6, 0, name="C6"),
+        pull(7, 4, name="C限定2"),
+        pull(8, 0, name="C8"),
+        pull(9, 0, "限时独白", "M1", "动机"),
+        pull(10, 3, "限时独白", "M常驻1", "动机"),
+        pull(11, 4, "限时独白", "M限定1", "动机"),
+        pull(12, 3, "限时独白", "M常驻2", "动机"),
+        pull(13, 3, "限时独白", "M常驻3", "动机"),
+        pull(14, 0, "限时独白", "M6", "动机"),
+        pull(15, 4, "限时独白", "M限定2", "动机"),
+        pull(16, 0, "限时独白", "M8", "动机"),
+        pull(17, 0, "限时独白", "M9", "动机"),
+    ]
+
+
 class AnalysisTests(unittest.TestCase):
     def test_pity_is_counted_separately_per_pool(self):
         analysis = build_analysis(sample_rows(), DEFAULT_RULES)
@@ -66,10 +89,138 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual([entry["pulls_used"] for entry in analysis["gold_history"]], [1, 2, 2, 1, 1, 2])
         self.assertEqual([entry["ordinal"] for entry in analysis["gold_history"]], [1, 2, 3, 4, 5, 6])
 
-    def test_limited_cost_uses_settled_five_stars(self):
+    def test_limited_cost_uses_completed_featured_cycles(self):
         summary = build_analysis(sample_rows(), DEFAULT_RULES)["summary"]
-        self.assertEqual(summary["limited_character"], {"pulls": 3, "count": 1, "avg_pulls": 3.0})
-        self.assertEqual(summary["limited_weapon"], {"pulls": 3, "count": 1, "avg_pulls": 3.0})
+        self.assertEqual(summary["limited_character"], {
+            "pulls": 3,
+            "count": 1,
+            "avg_pulls": 3.0,
+            "total_pulls": 3,
+            "gold_count": 2,
+            "standard_five_star_count": 1,
+        })
+        self.assertEqual(summary["limited_weapon"], {
+            "pulls": 3,
+            "count": 1,
+            "avg_pulls": 3.0,
+            "total_pulls": 4,
+            "gold_count": 2,
+            "standard_five_star_count": 1,
+        })
+
+    def test_standard_five_stars_do_not_reset_limited_pity_in_either_limited_pool(self):
+        analysis = build_analysis(limited_cycle_rows(), DEFAULT_RULES)
+        banners = {banner["pool_type"]: banner for banner in analysis["banners"]}
+        character = banners["限时剧目"]
+        motive = banners["限时独白"]
+        golds = {entry["seq"]: entry for entry in analysis["gold_history"]}
+
+        # 限定保底从上次限定五星起算：常驻五星所在那一抽也计入，且不清零。
+        self.assertEqual(character["current_pity"], 1)
+        self.assertEqual(character["current_gold_gap"], 1)
+        self.assertEqual(character["remaining"], 99)
+        self.assertEqual(motive["current_pity"], 2)
+        self.assertEqual(motive["current_gold_gap"], 2)
+        self.assertEqual(motive["remaining"], 78)
+        self.assertEqual(
+            [golds[seq]["pity_used"] for seq in (2, 4, 5, 7, 10, 11, 12, 13, 15)],
+            [2, 4, 1, 3, 2, 3, 1, 2, 4],
+        )
+        # 任意五星间隔仍由每次五星重置，用于五星总出率及平均出金。
+        self.assertEqual(
+            [golds[seq]["pulls_used"] for seq in (2, 4, 5, 7, 10, 11, 12, 13, 15)],
+            [2, 2, 1, 2, 2, 1, 1, 1, 2],
+        )
+
+        # 完成周期分别为 4、3 抽与 3、4 抽；末尾未完成的 1、2 抽不进入均值。
+        self.assertEqual(character["completed_limited_pulls"], 7)
+        self.assertEqual(character["limited_count"], 2)
+        self.assertEqual(character["avg_limited_pulls"], 3.5)
+        self.assertEqual(motive["completed_limited_pulls"], 7)
+        self.assertEqual(motive["limited_count"], 2)
+        self.assertEqual(motive["avg_limited_pulls"], 3.5)
+
+    def test_limited_pool_rates_split_featured_and_standard_five_stars(self):
+        banners = {
+            banner["pool_type"]: banner
+            for banner in build_analysis(limited_cycle_rows(), DEFAULT_RULES)["banners"]
+        }
+        character = banners["限时剧目"]
+        motive = banners["限时独白"]
+
+        self.assertEqual(character["pulls"], 8)
+        self.assertEqual(character["gold_count"], 4)
+        self.assertEqual(character["limited_count"], 2)
+        self.assertEqual(character["standard_five_star_count"], 2)
+        self.assertEqual(character["gold_rate"], 50.0)
+        self.assertEqual(character["limited_rate"], 25.0)
+        self.assertEqual(character["standard_five_star_rate"], 25.0)
+        self.assertEqual(character["avg_gold_pulls"], 1.8)
+        # 限时池不能用任意五星的平均间隔冒充限定保底运气。
+        self.assertIsNone(character["luck"])
+
+        self.assertEqual(motive["pulls"], 9)
+        self.assertEqual(motive["gold_count"], 5)
+        self.assertEqual(motive["limited_count"], 2)
+        self.assertEqual(motive["standard_five_star_count"], 3)
+        self.assertEqual(motive["gold_rate"], 55.6)
+        self.assertEqual(motive["limited_rate"], 22.2)
+        self.assertEqual(motive["standard_five_star_rate"], 33.3)
+        self.assertIsNone(motive["luck"])
+
+        summary = build_analysis(limited_cycle_rows(), DEFAULT_RULES)["summary"]
+        self.assertEqual(summary["limited_character"]["pulls"], 7)
+        self.assertEqual(summary["limited_character"]["avg_pulls"], 3.5)
+        self.assertEqual(summary["limited_character"]["total_pulls"], 8)
+        self.assertEqual(summary["limited_character"]["standard_five_star_count"], 2)
+        self.assertEqual(summary["limited_weapon"]["pulls"], 7)
+        self.assertEqual(summary["limited_weapon"]["avg_pulls"], 3.5)
+        self.assertEqual(summary["limited_weapon"]["total_pulls"], 9)
+        self.assertEqual(summary["limited_weapon"]["standard_five_star_count"], 3)
+
+    def test_trailing_standard_does_not_make_a_finished_limited_cycle(self):
+        rows = [pull(1, 0), pull(2, 3, name="常驻"), pull(3, 0)]
+        analysis = build_analysis(rows, DEFAULT_RULES)
+        banner = analysis["banners"][0]
+        cost = analysis["summary"]["limited_character"]
+
+        self.assertEqual(banner["current_pity"], 3)
+        self.assertEqual(banner["current_gold_gap"], 1)
+        self.assertEqual(banner["remaining"], 97)
+        self.assertEqual(banner["limited_count"], 0)
+        self.assertEqual(banner["standard_five_star_count"], 1)
+        self.assertEqual(banner["avg_gold_pulls"], 2.0)
+        self.assertIsNone(banner["avg_limited_pulls"])
+        self.assertEqual(cost, {
+            "pulls": 0,
+            "count": 0,
+            "avg_pulls": None,
+            "total_pulls": 3,
+            "gold_count": 1,
+            "standard_five_star_count": 1,
+        })
+
+    def test_non_limited_pools_still_reset_pity_on_any_five_star(self):
+        rows = [
+            pull(1, 0, "固定剧目"),
+            pull(2, 3, "固定剧目", "固定常驻"),
+            pull(3, 1, "固定剧目"),
+            pull(4, 0, "新类型"),
+            pull(5, 4, "新类型", "新类型五星"),
+            pull(6, 0, "新类型"),
+        ]
+        rules = build_rules(["新类型"])
+        banners = {b["pool_type"]: b for b in build_analysis(rows, rules)["banners"]}
+        fixed = banners["固定剧目"]
+        unknown = banners["新类型"]
+
+        self.assertFalse(fixed["limited_up_pity"])
+        self.assertEqual(fixed["current_pity"], 1)
+        self.assertEqual(fixed["current_gold_gap"], 1)
+        self.assertIsNotNone(fixed["luck"])
+        self.assertFalse(unknown["limited_up_pity"])
+        self.assertEqual(unknown["current_pity"], 1)
+        self.assertEqual(unknown["current_gold_gap"], 1)
 
     def test_qualities_and_gold_items(self):
         analysis = build_analysis(sample_rows(), DEFAULT_RULES)
@@ -96,7 +247,14 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(empty["total_pulls"], 0)
         self.assertIsNone(empty["avg_gold_pulls"])
         self.assertIsNone(empty["luck"])
-        self.assertEqual(empty["limited_character"], {"pulls": 0, "count": 0, "avg_pulls": 0.0})
+        self.assertEqual(empty["limited_character"], {
+            "pulls": 0,
+            "count": 0,
+            "avg_pulls": None,
+            "total_pulls": 0,
+            "gold_count": 0,
+            "standard_five_star_count": 0,
+        })
 
         pending = build_analysis([pull(1, 0), pull(2, 1)], DEFAULT_RULES)
         self.assertEqual(pending["summary"]["gold_count"], 0)
@@ -116,9 +274,14 @@ class AnalysisTests(unittest.TestCase):
     def test_unknown_pools_are_appended_to_default_rules(self):
         rules = build_rules(["新类型", "新类型", "限时剧目", ""])
         self.assertEqual(rules[:4], DEFAULT_RULES)
+        self.assertTrue(rules[0]["limited_up_pity"])
+        self.assertTrue(rules[1]["limited_up_pity"])
+        self.assertFalse(rules[2]["limited_up_pity"])
+        self.assertFalse(rules[3]["limited_up_pity"])
         self.assertEqual(len(rules), 5)
         self.assertEqual(rules[-1]["pool_type"], "新类型")
         self.assertEqual(rules[-1]["hard_pity"], 80)
+        self.assertFalse(rules[-1]["limited_up_pity"])
         analysis = build_analysis([pull(1, 0, "新类型")], rules)
         self.assertEqual(analysis["banners"][0]["hard_pity"], 80)
         self.assertEqual(analysis["banners"][0]["remaining"], 79)

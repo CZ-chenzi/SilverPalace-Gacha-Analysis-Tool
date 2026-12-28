@@ -200,6 +200,27 @@ class AndroidCaptureContinuityTests(unittest.TestCase):
 
 
 class AboutThanksSectionTests(unittest.TestCase):
+    def test_about_page_links_to_github_repository_in_both_builds(self):
+        github_url = "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool"
+        for relative in (
+            Path("silverledger") / "web" / "app.js",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.js",
+        ):
+            script = (ROOT / relative).read_text(encoding="utf-8")
+            start = script.index('<section class="card about-panel about-star"')
+            panel = script[start : script.index("</section>", start)]
+            self.assertIn(f'<a class="about-star-link" href="{github_url}"', panel)
+            self.assertIn('target="_blank" rel="noopener noreferrer"', panel)
+            self.assertIn("访问 GitHub 仓库", panel)
+        for relative in (
+            Path("silverledger") / "web" / "app.css",
+            Path("android") / "app" / "src" / "main" / "python" / "silverledger" / "web" / "app.css",
+        ):
+            stylesheet = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn(".about-star-copy { min-width: 0; }", stylesheet)
+            self.assertIn(".about-star-link { display: inline-flex; align-items: center;", stylesheet)
+            self.assertIn(".about-star-link:hover { color: #ffe39a;", stylesheet)
+
     def test_about_page_credits_supporter_with_avatar_after_production_credits(self):
         for relative in (
             Path("silverledger") / "web" / "app.js",

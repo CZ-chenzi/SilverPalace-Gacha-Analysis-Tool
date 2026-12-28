@@ -154,6 +154,9 @@ const state = {
   newsPreview: null,
   motivePreview: null,
   analysisOpen: false,
+  updateChecking: false,
+  updateSaving: false,
+  updateBannerDismissedVersion: "",
   captureAvailable: Boolean(window.PomuNative
     && typeof window.PomuNative.captureState === "function"
     && typeof window.PomuNative.consumeCapturedText === "function"
@@ -240,7 +243,7 @@ function render() {
     return;
   }
   if (!state.boot) return;
-  app.innerHTML = `${topbar(state.view)}<main class="main"><div class="container">${mainContent()}</div></main><input id="ledger-import-file" type="file" accept=".csv,.json,text/csv,application/json" hidden>`;
+  app.innerHTML = `${topbar(state.view)}<main class="main"><div class="container">${updateBannerHtml()}${mainContent()}</div></main><input id="ledger-import-file" type="file" accept=".csv,.json,text/csv,application/json" hidden>`;
   if (!state.mobile) syncClipboardPolling();
 }
 
@@ -253,6 +256,147 @@ function gameVersionLabel() {
 function versionLabel() {
   const boot = state.boot || {};
   return [boot.version || "", boot.edition || ""].filter(Boolean).join(" ");
+}
+
+/* ---------- 自动检查更新 ---------- */
+function updateSupported() {
+  return Boolean(state.boot?.update) && (!state.mobile || state.standalone);
+}
+
+function updateAsset(update = state.boot?.update) {
+  if (!updateSupported() || !update?.available || !update.manifest) return null;
+  const platform = state.standalone ? "android" : "windows-x64";
+  return update.manifest.downloads?.[platform] || null;
+}
+
+function updateCheckedLabel(update) {
+  if (!update) return "";
+  if (update.last_result === "error" && update.last_attempt_at) return `上次尝试：${localStamp(update.last_attempt_at)}（未成功）`;
+  return update.checked_at ? `上次检查：${localStamp(update.checked_at)}` : "尚未检查";
+}
+
+function updateBannerHtml() {
+  const update = state.boot?.update;
+  if (state.view === "about" || !updateSupported() || !update?.available || !update.manifest) return "";
+  if (!update.auto_check || state.updateBannerDismissedVersion === update.manifest.version) return "";
+  return `<section class="update-banner" role="status" aria-label="更新提醒">
+    <span class="update-banner-icon" aria-hidden="true">${icon("download")}</span>
+    <div class="update-banner-copy"><strong>发现新版本 ${esc(update.manifest.version)}</strong><span>当前版本 ${esc(update.current_version || "")}，可在「关于」查看更新说明。</span></div>
+    <div class="update-banner-actions">
+      <button type="button" class="btn btn-gold btn-sm" data-view="about">查看更新</button>
+      <button type="button" class="update-banner-later" data-action="dismiss-update-banner">稍后提醒</button>
+    </div>
+  </section>`;
+}
+
+function updatePanelView() {
+  if (!updateSupported()) return "";
+  const update = state.boot.update;
+  const manifest = update.available ? update.manifest : null;
+  const checking = state.updateChecking;
+  const failed = update.last_result === "error" && update.error;
+  let tone = "idle";
+  let label = "尚未检查";
+  if (checking) {
+    tone = "checking";
+    label = "正在检查…";
+  } else if (manifest) {
+    tone = "available";
+    label = `发现新版本 ${manifest.version}`;
+  } else if (failed) {
+    tone = "error";
+    label = "检查失败";
+  } else if (update.last_result === "up_to_date") {
+    tone = "current";
+    label = "当前已是最新版本";
+  }
+  const notes = manifest?.notes?.length
+    ? `<div class="update-notes"><span>更新内容</span><ul>${manifest.notes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul></div>`
+    : "";
+  const message = manifest
+    ? `<p class="update-message">新版本 <strong>${esc(manifest.version)}</strong> 已发布，当前版本为 ${esc(update.current_version || "")}。</p>`
+    : failed
+      ? `<p class="update-message update-error" role="status">${esc(update.error)}</p>`
+      : update.last_result === "up_to_date"
+        ? `<p class="update-message" role="status">已是最新版本 ${esc(update.current_version || "")}，无需更新。</p>`
+        : `<p class="update-message" role="status">打开工具后会自动检查新版本，也可以现在手动检查。</p>`;
+  const asset = updateAsset(update);
+  const releaseUrl = manifest?.release_url || "";
+  const links = manifest
+    ? `<div class="update-links">
+        ${asset ? `<a class="btn btn-gold btn-sm" href="${esc(asset.url)}" target="_blank" rel="noopener noreferrer">${icon("download")}<span>下载 ${state.standalone ? "Android 版" : "Windows 版"}</span></a>` : ""}
+        ${releaseUrl ? `<a class="update-release-link" href="${esc(releaseUrl)}" target="_blank" rel="noopener noreferrer">查看发布页${icon("external")}</a>` : ""}
+      </div>`
+    : "";
+  return `<section class="card about-update" aria-labelledby="about-update-title">
+    <div class="about-update-main">
+      <div class="about-update-heading">
+        <div><span class="section-label">版本更新</span><h2 id="about-update-title">自动检查更新</h2></div>
+        <span class="update-status update-status--${tone}" aria-live="polite">${esc(label)}</span>
+      </div>
+      ${message}
+      ${links}
+      ${notes}
+      <p class="update-privacy">只读取 GitHub 上的公开发布信息，不会上传账簿、链接或抽卡记录；发现新版本只提醒，不自动下载或安装。</p>
+      <p class="update-checked">${esc(updateCheckedLabel(update))}</p>
+    </div>
+    <div class="about-update-side">
+      <button type="button" class="btn btn-outline update-check-btn" data-action="check-updates"${checking || state.updateSaving ? " disabled" : ""}>${icon("refresh", checking ? "update-spin" : "")}<span>${checking ? "正在检查…" : "检查更新"}</span></button>
+      <label class="update-auto-toggle">
+        <input id="update-auto-check" type="checkbox"${update.auto_check ? " checked" : ""}${state.updateSaving ? " disabled" : ""}>
+        <span class="update-switch" aria-hidden="true"></span>
+        <span class="update-auto-copy"><strong>自动检查更新</strong><small>每天最多一次 · 可随时关闭</small></span>
+      </label>
+    </div>
+  </section>`;
+}
+
+async function checkUpdates(manual = false) {
+  if (!updateSupported() || state.updateChecking) return;
+  const before = state.boot.update;
+  if (!manual && (!before?.auto_check || !before?.due)) return;
+  state.updateChecking = true;
+  if (state.view === "about") render();
+  let response = null;
+  let failure = null;
+  try {
+    const data = await api("/api/update/check", { method: "POST", body: JSON.stringify({ manual: Boolean(manual) }) });
+    response = data.update;
+    if (response) state.boot.update = response;
+  } catch (error) {
+    failure = error;
+    state.boot.update = { ...before, last_result: "error", error: error.message || "暂时无法检查更新。", last_attempt_at: new Date().toISOString() };
+  }
+  state.updateChecking = false;
+  render();
+  if (!manual) return;
+  if (failure) {
+    toast("检查更新失败", "error", failure.message || "请稍后再试。");
+  } else if (response?.outcome === "error") {
+    toast("检查更新失败", "error", response.error || "请稍后再试。");
+  } else if (response?.outcome === "available") {
+    toast(`发现新版本 ${response.latest_version}`, "success", "可在本页查看更新说明并下载。");
+  } else if (response?.outcome === "up_to_date") {
+    toast("当前已是最新版本", "success", `正在使用 ${response.current_version || before?.current_version || ""}`);
+  }
+}
+
+async function saveUpdateAuto(enabled) {
+  if (!updateSupported() || state.updateSaving) return;
+  state.updateSaving = true;
+  if (state.view === "about") render();
+  try {
+    const data = await api("/api/update/settings", { method: "POST", body: JSON.stringify({ auto_check: Boolean(enabled) }) });
+    if (data.update) state.boot.update = data.update;
+    state.updateSaving = false;
+    if (state.view === "about") render();
+    toast(enabled ? "已开启自动检查更新" : "已关闭自动检查更新", "success", enabled ? "打开工具后每天最多检查一次。" : "仍可随时手动检查更新。");
+    if (enabled) checkUpdates(false);
+  } catch (error) {
+    state.updateSaving = false;
+    if (state.view === "about") render();
+    toast("自动检查设置未保存", "error", error.message || "请稍后再试。");
+  }
 }
 
 function newsView() {
@@ -313,10 +457,15 @@ function aboutView() {
           </div>
         </section>
         <section class="card about-panel about-star" aria-label="支持作者">
-          ${icon("star", "about-star-icon")}<p>如果这个小工具刚好合用，欢迎在 GitHub 点个 Star</p>
+          ${icon("star", "about-star-icon")}
+          <div class="about-star-copy">
+            <p>如果这个小工具刚好合用，欢迎在 GitHub 点个 Star</p>
+            <a class="about-star-link" href="https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool" target="_blank" rel="noopener noreferrer">访问 GitHub 仓库${icon("external")}</a>
+          </div>
         </section>
       </div>
     </div>
+    ${updatePanelView()}
     <section class="about-news-entry" aria-labelledby="about-news-title">
       <div class="about-news-thumbs" aria-hidden="true">
         <img src="${NEWS_ITEMS[0].src}" alt="" width="${NEWS_ITEMS[0].width}" height="${NEWS_ITEMS[0].height}" loading="lazy">
@@ -535,13 +684,13 @@ function overviewView() {
   const s = a.summary;
   const account = boot.selected_account;
   const topStats = [
-    ["总抽卡数", int(s.total_pulls)],
-    ["平均出金", fixed(s.avg_gold_pulls)],
-    ["每限定角色需", fixed(s.limited_character?.avg_pulls)],
-    ["每限定动机需", fixed(s.limited_weapon?.avg_pulls)],
-  ].map(([label, value]) => {
+    ["总抽卡数", int(s.total_pulls), "抽"],
+    ["五星总出率", rate(s.gold_rate), ""],
+    ["每限定角色需", fixed(s.limited_character?.avg_pulls), "抽"],
+    ["每限定动机需", fixed(s.limited_weapon?.avg_pulls), "抽"],
+  ].map(([label, value, unit]) => {
     const measured = value !== "—";
-    return `<div class="stat"><dt>${label}</dt><dd${measured ? "" : ' class="is-empty"'}>${value}${measured ? '<span class="stat-unit">抽</span>' : ""}</dd></div>`;
+    return `<div class="stat"><dt>${label}</dt><dd${measured ? "" : ' class="is-empty"'}>${value}${measured && unit ? `<span class="stat-unit">${unit}</span>` : ""}</dd></div>`;
   }).join("");
   const luckLabel = s.luck?.label || "—";
 
@@ -551,7 +700,7 @@ function overviewView() {
       <div class="summary-title"><span class="section-label">抽卡总结</span></div>
       <button type="button" class="btn btn-gold btn-sm summary-analysis-btn" data-action="generate-analysis">${icon("download")}<span>一键生成分析表</span></button>
     </div>
-    <p class="luck-intro">经分析，你的抽卡欧皇程度为：</p>
+    <p class="luck-intro">按全部五星的平均出金间隔，你的抽卡评价为：</p>
     <h1 class="summary-headline${s.luck ? "" : " is-muted"}">${esc(luckLabel)}</h1>
     <dl class="top-stats luck-stats" aria-label="抽卡数据">${topStats}</dl>
   </section>
@@ -584,10 +733,11 @@ function poolPanel(a) {
     detail = `<div class="pool-empty"><strong>暂无${esc(active)}记录</strong></div>`;
   } else {
     const b = activeBanner;
+    const limitedPity = Boolean(b.limited_up_pity);
     const width = (n) => Math.min(100, Math.max(14, (Number(n) / hard) * 100)).toFixed(1);
     // 五星记录按出金时间从早到晚自下而上排列：最新一条紧接在当前进度下方，最早一条在最底部。
     const goldRows = a.gold_history.filter((g) => g.pool_type === active).slice().reverse().map((g) => {
-      const n = Number(g.pulls_used) || 0;
+      const n = Number(g.pity_used ?? g.pulls_used) || 0;
       return `<div class="pull-row">
         ${itemTile(g.item_name)}
         <div class="pull-main">
@@ -597,17 +747,25 @@ function poolPanel(a) {
       </div>`;
     }).join("");
     const poolLuck = b.luck?.label || "暂无评级";
-    const poolSummary = b.luck
-      ? `<div class="pool-summary"><span>本池总结</span><strong>${esc(poolLuck)}</strong><small>平均 ${fixed(b.avg_gold_pulls)} 抽出一金</small></div>`
-      : `<div class="pool-summary is-muted"><span>本池总结</span><strong>${esc(poolLuck)}</strong><small>尚无五星记录</small></div>`;
-    detail = `<div class="pool-facts"><span>抽卡 <b>${int(b.pulls)}</b> 抽</span><span>五星 <b>${int(b.gold_count)}</b> 条</span><span>出金率 <b>${rate(b.gold_rate)}</b></span><span>平均出金 <b>${fixed(b.avg_gold_pulls)}</b>${b.avg_gold_pulls === null ? "" : " 抽"}</span></div>
+    const poolSummary = limitedPity
+      ? ""
+      : b.luck
+        ? `<div class="pool-summary"><span>本池总结</span><strong>${esc(poolLuck)}</strong><small>平均 ${fixed(b.avg_gold_pulls)} 抽出一金</small></div>`
+        : `<div class="pool-summary is-muted"><span>本池总结</span><strong>${esc(poolLuck)}</strong><small>尚无五星记录</small></div>`;
+    const poolFacts = limitedPity
+      ? `<span>抽卡 <b>${int(b.pulls)}</b> 抽</span><span>限定 <b>${int(b.limited_count)}</b> 条 · 出率 <b>${rate(b.limited_rate)}</b></span><span>常驻 <b>${int(b.standard_five_star_count)}</b> 条 · 出率 <b>${rate(b.standard_five_star_rate)}</b></span><span>五星 <b>${int(b.gold_count)}</b> 条 · 总出率 <b>${rate(b.gold_rate)}</b></span><span>平均出金 <b>${fixed(b.avg_gold_pulls)}</b>${b.avg_gold_pulls === null ? "" : " 抽"}</span>`
+      : `<span>抽卡 <b>${int(b.pulls)}</b> 抽</span><span>五星 <b>${int(b.gold_count)}</b> 条</span><span>出金率 <b>${rate(b.gold_rate)}</b></span><span>平均出金 <b>${fixed(b.avg_gold_pulls)}</b>${b.avg_gold_pulls === null ? "" : " 抽"}</span>`;
+    const currentName = "当前进度";
+    const currentSub = `保底上限 ${int(hard)} 抽 · 还差 ${int(b.remaining)} 抽`;
+    const currentText = `已垫 ${int(b.current_pity)} 抽`;
+    detail = `<div class="pool-facts">${poolFacts}</div>
       ${poolSummary}
       <div class="pull-list">
         <div class="pull-row current-row">
           <span class="item-tile current-tile" aria-hidden="true">?</span>
           <div class="pull-main">
-            <div class="pull-head"><span class="pull-name">当前进度</span><span class="pull-sub">保底上限 ${int(hard)} 抽 · 还差 ${int(b.remaining)} 抽</span></div>
-            <div class="pull-bar heat-${heat(b.current_pity)} current-bar" style="width:${width(b.current_pity)}%"><span>已垫 ${int(b.current_pity)} 抽</span></div>
+            <div class="pull-head"><span class="pull-name">${currentName}</span><span class="pull-sub">${currentSub}</span></div>
+            <div class="pull-bar heat-${heat(b.current_pity)} current-bar" style="width:${width(b.current_pity)}%"><span>${currentText}</span></div>
           </div>
         </div>
         ${goldRows}
@@ -768,7 +926,7 @@ function paintAnalysisSheet() {
   ctx.fillText("抽卡总结", contentX, heroTop + 56);
   ctx.fillStyle = "#cfbca4";
   ctx.font = `500 26px ${ANALYSIS_FONT}`;
-  ctx.fillText("经分析，你的抽卡欧皇程度为：", contentX, heroTop + 112);
+  ctx.fillText("按全部五星的平均出金间隔，你的抽卡评价为：", contentX, heroTop + 112);
   ctx.fillStyle = s.luck ? "#ffd36b" : "#bda98e";
   ctx.font = `900 ${s.luck ? 86 : 62}px ${ANALYSIS_FONT}`;
   ctx.shadowColor = s.luck ? "rgba(236, 187, 80, 0.28)" : "transparent";
@@ -778,13 +936,13 @@ function paintAnalysisSheet() {
   ctx.shadowColor = "transparent";
 
   const metrics = [
-    ["总抽卡数", int(s.total_pulls)],
-    ["平均出金", fixed(s.avg_gold_pulls)],
-    ["每限定角色需", fixed(s.limited_character?.avg_pulls)],
-    ["每限定动机需", fixed(s.limited_weapon?.avg_pulls)],
+    ["总抽卡数", int(s.total_pulls), "抽"],
+    ["五星总出率", rate(s.gold_rate), ""],
+    ["每限定角色需", fixed(s.limited_character?.avg_pulls), "抽"],
+    ["每限定动机需", fixed(s.limited_weapon?.avg_pulls), "抽"],
   ];
   const metricStep = (innerW - 88) / metrics.length;
-  metrics.forEach(([label, value], index) => {
+  metrics.forEach(([label, value, unit], index) => {
     const x = contentX + index * metricStep;
     ctx.fillStyle = "#b39f86";
     ctx.font = `500 22px ${ANALYSIS_FONT}`;
@@ -792,11 +950,11 @@ function paintAnalysisSheet() {
     ctx.fillStyle = "#ffd36b";
     ctx.font = `800 50px ${ANALYSIS_FONT}`;
     ctx.fillText(value, x, heroTop + 351);
-    if (value !== "—") {
+    if (value !== "—" && unit) {
       const valueWidth = ctx.measureText(value).width;
       ctx.fillStyle = "#b39f86";
       ctx.font = `600 22px ${ANALYSIS_FONT}`;
-      ctx.fillText("抽", x + valueWidth + 8, heroTop + 350);
+      ctx.fillText(unit, x + valueWidth + 8, heroTop + 350);
     }
   });
 
@@ -806,7 +964,7 @@ function paintAnalysisSheet() {
   ctx.textAlign = "right";
   ctx.fillStyle = "#b8a68f";
   ctx.font = `500 22px ${ANALYSIS_FONT}`;
-  ctx.fillText(`共 ${int(s.total_pulls)} 抽 · ${int(s.gold_count)} 条五星`, W - M, tableTitleY - 1);
+  ctx.fillText(`共 ${int(s.total_pulls)} 抽 · 五星 ${int(s.gold_count)} 条（限定 ${int(s.limited_count)} · 常驻 ${int(s.standard_five_star_count)}）`, W - M, tableTitleY - 1);
   ctx.textAlign = "left";
 
   paintAnalysisPanel(ctx, M, tableTop, innerW, tableHeight, 20, "#261e17", "#1e1813", "rgba(236, 187, 80, 0.16)");
@@ -816,13 +974,13 @@ function paintAnalysisSheet() {
   ctx.fillStyle = "#2d231a";
   ctx.fillRect(M, tableTop, innerW, tableHead);
   const columns = {
-    pool: M + 34, pulls: M + 270, gold: M + 372, rate: M + 492,
-    avg: M + 610, pity: M + 764, remain: M + 850, luck: M + 872,
+    pool: M + 34, pulls: M + 225, gold: M + 298, rate: M + 396, limitedRate: M + 525,
+    avgLimited: M + 658, pity: M + 780, remain: M + 860, note: M + 878,
   };
   const headers = [
     ["卡池", columns.pool, "left"], ["抽数", columns.pulls, "right"], ["五星", columns.gold, "right"],
-    ["出金率", columns.rate, "right"], ["平均出金", columns.avg, "right"], ["垫抽 / 上限", columns.pity, "right"],
-    ["距保底", columns.remain, "right"], ["本池评价", columns.luck, "left"],
+    ["五星出率", columns.rate, "right"], ["限定出率", columns.limitedRate, "right"], ["每限定需", columns.avgLimited, "right"],
+    ["保底进度", columns.pity, "right"], ["距保底", columns.remain, "right"], ["构成 / 评级", columns.note, "left"],
   ];
   ctx.font = `600 21px ${ANALYSIS_FONT}`;
   ctx.fillStyle = "#a8957f";
@@ -847,25 +1005,34 @@ function paintAnalysisSheet() {
     ctx.font = `700 27px ${ANALYSIS_FONT}`;
     ctx.fillStyle = "#f5e9d5";
     ctx.textAlign = "left";
-    ctx.fillText(fitAnalysisText(ctx, row.pool, 190), columns.pool, baseline);
+    ctx.fillText(fitAnalysisText(ctx, row.pool, 175), columns.pool, baseline);
     ctx.font = `600 26px ${ANALYSIS_FONT}`;
     ctx.fillStyle = "#d9c7ae";
-    const values = [
-      ["pulls", has ? int(b.pulls) : "—"],
-      ["gold", has ? int(b.gold_count) : "—"],
-      ["rate", has ? rate(b.gold_rate) : "—"],
-      ["avg", has ? fixed(b.avg_gold_pulls) : "—"],
-      ["pity", has ? `${int(b.current_pity)} / ${int(row.hard)}` : "—"],
-      ["remain", has ? int(b.remaining ?? row.hard) : "—"],
-    ];
+    const limitedPity = has && Boolean(b.limited_up_pity);
+    const values = has
+      ? [
+          ["pulls", int(b.pulls)],
+          ["gold", int(b.gold_count)],
+          ["rate", rate(b.gold_rate)],
+          ["limitedRate", limitedPity ? rate(b.limited_rate) : "—"],
+          ["avgLimited", limitedPity ? fixed(b.avg_limited_pulls) : "—"],
+          ["pity", `${int(b.current_pity)} / ${int(row.hard)}`],
+          ["remain", int(b.remaining ?? row.hard)],
+        ]
+      : ["pulls", "gold", "rate", "limitedRate", "avgLimited", "pity", "remain"].map((key) => [key, "—"]);
     for (const [key, value] of values) {
       ctx.textAlign = "right";
       ctx.fillText(value, columns[key], baseline);
     }
     ctx.textAlign = "left";
     ctx.font = `600 21px ${ANALYSIS_FONT}`;
-    ctx.fillStyle = has ? (b.luck ? "#ffd36b" : "#a38e75") : "#9a8873";
-    ctx.fillText(fitAnalysisText(ctx, has ? (b.luck?.label || "暂无评级") : "—", 214), columns.luck, baseline);
+    ctx.fillStyle = !has ? "#9a8873" : limitedPity ? "#d9b981" : b.luck ? "#ffd36b" : "#a38e75";
+    const rowNote = !has
+      ? "—"
+      : limitedPity
+        ? `限定${int(b.limited_count)} · 常驻${int(b.standard_five_star_count)}`
+        : b.luck?.label || "暂无评级";
+    ctx.fillText(fitAnalysisText(ctx, rowNote, 198), columns.note, baseline);
   });
   ctx.restore();
 
@@ -899,7 +1066,7 @@ function paintAnalysisSheet() {
     const goldHeaders = [
       ["序号", goldColumns.ordinal, "left"], ["五星名称", goldColumns.name, "left"],
       ["物品类型", goldColumns.type, "left"], ["破幕类型", goldColumns.pool, "left"],
-      ["品质", goldColumns.quality, "left"], ["垫抽", goldColumns.used, "right"], ["破幕时间", goldColumns.time, "right"],
+      ["品质", goldColumns.quality, "left"], ["保底进度", goldColumns.used, "right"], ["破幕时间", goldColumns.time, "right"],
     ];
     ctx.font = `600 20px ${ANALYSIS_FONT}`;
     ctx.fillStyle = "#a8957f";
@@ -934,7 +1101,8 @@ function paintAnalysisSheet() {
       ctx.textAlign = "right";
       ctx.font = `600 23px ${ANALYSIS_FONT}`;
       ctx.fillStyle = "#d8c5ad";
-      ctx.fillText(g.pulls_used === null || g.pulls_used === undefined ? "—" : `${int(g.pulls_used)} 抽`, goldColumns.used, baseline);
+      const pityUsed = g.pity_used ?? g.pulls_used;
+      ctx.fillText(pityUsed === null || pityUsed === undefined ? "—" : `${int(pityUsed)} 抽`, goldColumns.used, baseline);
       ctx.font = `500 20px ${ANALYSIS_FONT}`;
       ctx.fillStyle = "#b09c85";
       ctx.fillText(timeFull(g.occurred_at), goldColumns.time, baseline);
@@ -2053,6 +2221,12 @@ document.addEventListener("click", async (event) => {
   if (action === "generate-analysis") { openAnalysisSheet(); return; }
   if (action === "close-analysis-sheet") { closeAnalysisSheet(); return; }
   if (action === "download-analysis-image") { downloadAnalysisImage(); return; }
+  if (action === "check-updates") { await checkUpdates(true); return; }
+  if (action === "dismiss-update-banner") {
+    state.updateBannerDismissedVersion = state.boot?.update?.manifest?.version || "";
+    render();
+    return;
+  }
   if (action === "pool-tab") {
     if (state.view !== "overview") return;
     state.poolTab = target.dataset.pool || "";
@@ -2147,6 +2321,10 @@ document.addEventListener("change", async (event) => {
     await selectAccount(event.target.value);
     return;
   }
+  if (event.target.id === "update-auto-check") {
+    await saveUpdateAuto(Boolean(event.target.checked));
+    return;
+  }
   if (event.target.id === "history-pool" && state.view === "history") {
     state.history.pool = event.target.value;
     state.history.offset = 0;
@@ -2160,6 +2338,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   try { remembered = localStorage.getItem("silver-ledger-account") || ""; } catch (error) { remembered = ""; }
   await load(remembered);
   if (!state.mobile) loadMobileAccess();
+  if (updateSupported()) checkUpdates(false);
   if (state.captureAvailable) {
     startCapturePolling();
     document.addEventListener("visibilitychange", () => {

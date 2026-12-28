@@ -11,6 +11,7 @@
 - `android/app/build.gradle` 的 `versionName`；同时把仅供 Android 系统的 `versionCode` 加 1，用于覆盖安装并保留账簿。它不是对外版本号。
 - `packaging/windows/version_info.txt`：`ProductVersion` 写日期号；`FileVersion` 与两组数字元组写对应日期（`26-1227` → `26.12.27.0` / `(26, 12, 27, 0)`）。Windows 要求数字格式，所以这里保留数字映射。
 - `README.md` 的当前版本与下载文件名；在 `docs/releases/` 新增 `YY-MMDD.md`，作为 GitHub Release 正文。
+- 在 `docs/releases/YY-MMDD.md` 开头写一两条简短的更新要点，供客户端「关于」页的更新说明使用。
 
 `python -m unittest discover -s tests -v` 会检查这些元数据与两个平台的版本是否一致。
 
@@ -35,5 +36,14 @@ gradle assembleRelease
 ## 发布 GitHub Release
 
 1. 在 `release/` 放入两个安装包，并生成 `SHA256SUMS.txt`（每行 `<小写 SHA-256>  <文件名>`）；不要上传测试账簿、`data/`、签名文件或构建中间产物。
-2. 提交代码并给提交打同名标签，例如 `26-1227`。GitHub Release 标题使用中性格式 `破幕观测站 YY-MMDD`，不添加宣传短句；正文用 `docs/releases/` 中对应的 Markdown。
-3. 上传两个安装包与 `SHA256SUMS.txt`，确认它们全部挂在该 Release 下再公开。README 的下载链接指向 `releases/latest/download/`，发布新 Release 后才会指向新文件。
+2. 用仓库内置的生成器重新生成自动更新清单：
+
+   ```powershell
+   python scripts\build_update_manifest.py
+   ```
+
+   脚本默认读取代码版本、Android `versionCode`、`docs/releases/YY-MMDD.md` 和 `release/` 中的两个附件，计算文件大小与 SHA-256，再写出 `release/update.json`。不要手工编辑清单；重新构建或替换附件后必须重新运行。可用 `--published-at` 写入 ISO 8601 发布时间，省略时客户端不显示该字段。
+3. 提交代码（含 `release/update.json`）并给提交打同名标签，例如 `26-1227`。GitHub Release 标题使用中性格式 `破幕观测站 YY-MMDD`，不添加宣传短句；正文用 `docs/releases/` 中对应的 Markdown。
+4. 上传两个安装包与 `SHA256SUMS.txt`，确认它们全部挂在该 Release 下再公开。README 的下载链接指向 `releases/latest/download/`，发布新 Release 后才会指向新文件。
+
+客户端首先读取仓库 `main` 分支的 `https://raw.githubusercontent.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/main/release/update.json`，不占 GitHub API 配额；清单临时不可用时会回退到 GitHub Releases API。下载按钮始终指向对应版本的 GitHub Release 附件。为了不让已升级的客户端短暂看到空链接，请先准备好附件，再公开新的 `release/update.json` 与 Release。自动检查只提示更新，不会自动下载或执行声明中的文件。
