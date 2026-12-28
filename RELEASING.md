@@ -2,6 +2,8 @@
 
 从 **26-1227** 起，破幕观测站的对外版本号改用日期号 **`YY-MMDD`**，不再递增 1.0、1.1。上次发布的版本记为 **26-1226**，本次为 **26-1227**；后续小更新沿用日期号。
 
+每次发布都必须使用新的日期号并创建新的 GitHub Release。**不要移动已发布的标签，也不要覆盖旧 Release 的标题、说明或安装包。** 已有用户依靠旧版本号判断是否需要更新。
+
 ## 发布前同步版本
 
 以下位置必须使用同一个日期号：
@@ -43,7 +45,7 @@ gradle assembleRelease
    ```
 
    脚本默认读取代码版本、Android `versionCode`、`docs/releases/YY-MMDD.md` 和 `release/` 中的两个附件，计算文件大小与 SHA-256，再写出 `release/update.json`。不要手工编辑清单；重新构建或替换附件后必须重新运行。可用 `--published-at` 写入 ISO 8601 发布时间，省略时客户端不显示该字段。
-3. 提交代码（含 `release/update.json`）并给提交打同名标签，例如 `26-1227`。GitHub Release 标题使用中性格式 `破幕观测站 YY-MMDD`，不添加宣传短句；正文用 `docs/releases/` 中对应的 Markdown。
+3. 提交代码（含 `release/update.json`）并给提交打新的同名标签，例如 `26-1228`。GitHub Release 标题使用中性格式 `破幕观测站 YY-MMDD`，不添加宣传短句；正文用 `docs/releases/` 中对应的 Markdown。请新建 Release，不要复用或覆盖旧版本。
 4. 上传两个安装包与 `SHA256SUMS.txt`，确认它们全部挂在该 Release 下再公开。README 的下载链接指向 `releases/latest/download/`，发布新 Release 后才会指向新文件。
 
 客户端首先读取仓库 `main` 分支的 `https://raw.githubusercontent.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/main/release/update.json`，不占 GitHub API 配额；清单临时不可用时会回退到 GitHub Releases API。下载按钮始终指向对应版本的 GitHub Release 附件。为了不让已升级的客户端短暂看到空链接，请先准备好附件，再公开新的 `release/update.json` 与 Release。自动检查只提示更新，不会自动下载或执行声明中的文件。

@@ -1,10 +1,10 @@
 {
   "schema": "silver-ledger-update/v1",
-  "version": "26-1227",
-  "published_at": "2026-12-28T20:38:10+08:00",
-  "release_url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/tag/26-1227",
+  "version": "26-1228",
+  "published_at": "",
+  "release_url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/tag/26-1228",
   "notes": [
-    "本次重发整合了限定池保底与出金分析修正、自动更新检测，以及五星图鉴和连续捕获等近期改进。",
+    "本次更新新增自动检查更新，并修正限定池保底与出金分析；也整合了五星图鉴、记录与 Android 自动捕获等近期改进。",
     "在「关于」页新增版本更新卡片，默认每天最多自动检查一次，也可以手动检查或关闭自动检查。",
     "发现新版本后，页面顶部会出现提醒，并提供 Windows 和 Android 的官方发布页与下载入口；不会自动下载、安装或运行文件。",
     "只读取 GitHub 上的公开发布信息，不会上传账簿、链接或抽卡记录。",
@@ -12,17 +12,17 @@
   ],
   "downloads": {
     "windows-x64": {
-      "url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/26-1227/PomuObserver-26-1227-windows-x64.exe",
-      "filename": "PomuObserver-26-1227-windows-x64.exe",
-      "size": 13240638,
-      "sha256": "a08e82f18acad7a8e918d4d67bd19ba6e525e9ddf22d078a3b7659c0073d1a32"
+      "url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/26-1228/PomuObserver-26-1228-windows-x64.exe",
+      "filename": "PomuObserver-26-1228-windows-x64.exe",
+      "size": 13240947,
+      "sha256": "08940a9b39d67c01d85acabe7472a5174e8070774d7404fc2ab04742a8225777"
     },
     "android": {
-      "url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/26-1227/PomuObserver-26-1227-android.apk",
-      "filename": "PomuObserver-26-1227-android.apk",
+      "url": "https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/download/26-1228/PomuObserver-26-1228-android.apk",
+      "filename": "PomuObserver-26-1228-android.apk",
       "size": 43159795,
-      "sha256": "aa36a4152471592c81b705190d66806f0fdd9a90e9afe0aeee7a29b20f910d94",
-      "version_code": 22
+      "sha256": "9883d4515ee36210821cfe4f335b2401caa7db0ec611447ea24cada44c1715f1",
+      "version_code": 23
     }
   }
 }

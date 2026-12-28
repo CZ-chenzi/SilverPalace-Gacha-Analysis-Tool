@@ -8,11 +8,11 @@
 
 ## 下载
 
-- **Windows 10 / 11（64 位）**：[PomuObserver-26-1227-windows-x64.exe](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/PomuObserver-26-1227-windows-x64.exe)，免安装。
-- **Android 7.0 及以上**：[PomuObserver-26-1227-android.apk](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/PomuObserver-26-1227-android.apk)，可独立使用，可从旧版覆盖安装。
+- **Windows 10 / 11（64 位）**：[PomuObserver-26-1228-windows-x64.exe](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/PomuObserver-26-1228-windows-x64.exe)，免安装。
+- **Android 7.0 及以上**：[PomuObserver-26-1228-android.apk](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/PomuObserver-26-1228-android.apk)，可独立使用，可从旧版覆盖安装。
 - [SHA-256 校验](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases/latest/download/SHA256SUMS.txt) · [更新说明](https://github.com/CZ-chenzi/SilverPalace-Gacha-Analysis-Tool/releases)
 
-当前版本：**26-1227**。
+当前版本：**26-1228**。
 
 ## 功能
 

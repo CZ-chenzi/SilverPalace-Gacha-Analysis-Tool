@@ -33,7 +33,8 @@ from silverledger.update import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NEXT_VERSION = "26-1228"
+# Keep the sample release newer than the real app version, even after a version bump.
+NEXT_VERSION = "99-1231"
 
 
 def sample_manifest(version=NEXT_VERSION):
